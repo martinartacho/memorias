@@ -428,8 +428,8 @@
 
             @if($nodo->linea->esLineal())
               @php
-                $siguiente    = $nodo->conexionesSalientes->first()->hasta;
-                $sigNar       = $siguiente?->narracion;
+                $sigNodo      = $nodo->conexionesSalientes->first()->hasta;
+                $sigNar       = $sigNodo?->narracion;
                 $hoyStr       = now()->toDateString();
                 // Accesible = publicado/promocion Y fecha no futura
                 $sigAccesible = $sigNar
