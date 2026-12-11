@@ -66,6 +66,13 @@
     @endif
   </div>
 
+  <p style="margin-top:1.5rem;">
+    <a href="{{ route('narraciones.serie.epub', $primero->slug) }}"
+       style="font-family:var(--sans); font-size:0.65rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--ink-muted); text-decoration:none; border-bottom:1px solid var(--parchment-dark);">
+      <i class="bi bi-book"></i> Descargar la serie como libro (EPUB)
+    </a>
+  </p>
+
   @if(! $esSubscriptor && ! $esAdmin)
     <p style="margin-top:0.75rem; font-family:var(--sans); font-size:0.8rem; color:var(--ink-muted); line-height:1.6;">
       Suscríbete gratis y te escribo cuando salga cada capítulo.

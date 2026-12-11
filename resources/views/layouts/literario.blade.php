@@ -572,8 +572,8 @@
     <li><a href="{{ route('narraciones.index') }}" class="{{ request()->is('narraciones*') ? 'active' : '' }}">
       <i class="bi bi-book"></i> Narraciones
     </a></li>
-    <li><a href="{{ route('lineas.public') }}" class="{{ request()->is('lineas') ? 'active' : '' }}">
-      <i class="bi bi-diagram-3"></i> Líneas
+    <li><a href="{{ route('series.index') }}" class="{{ request()->is('series', 'serie/*') ? 'active' : '' }}">
+      <i class="bi bi-collection"></i> Series
     </a></li>
 
     @auth

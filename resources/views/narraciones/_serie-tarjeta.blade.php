@@ -1,0 +1,44 @@
+@php
+  $capsSerie = $serie['capitulos'];
+  $leidasSerie = $serie['leidas'];
+  $primero = $serie['primero'];
+  $siguienteSerie = $capsSerie->first(fn ($c) => ! in_array($c->id, $leidasSerie, true)) ?? $capsSerie->first();
+  $algunLeido = count(array_intersect($leidasSerie, $capsSerie->pluck('id')->all())) > 0;
+@endphp
+<div class="featured" id="serie-{{ $primero->id }}">
+  <div class="featured-meta">
+    <div class="section-label">{{ $etiqueta }}</div>
+    <div class="featured-number">{{ str_pad($primero->id, 2, '0', STR_PAD_LEFT) }}</div>
+    <div class="featured-category">Serie · {{ $capsSerie->count() }} capítulos</div>
+  </div>
+  <div class="featured-divider"></div>
+  <div class="featured-text">
+    <div class="featured-author">Serie · desde el {{ $primero->fecha_publicacion->translatedFormat('j \d\e F \d\e Y') }}</div>
+    <h2>{{ $serie['tituloSerie'] }}</h2>
+    <p class="dropcap" style="white-space:pre-line;">{{ $serie['resumen'] }}</p>
+
+    <div style="margin:1.25rem 0 1.5rem; border-top:1px solid var(--parchment-dark);">
+      @foreach($capsSerie as $i => $cap)
+        <a href="{{ route('narraciones.show', $cap->slug) }}"
+           style="display:flex; align-items:baseline; gap:0.8rem; padding:0.6rem 0; border-bottom:1px solid var(--parchment-dark); text-decoration:none; color:var(--ink);">
+          <span style="font-family:var(--sans); font-size:0.65rem; letter-spacing:0.12em; color:var(--ink-muted); min-width:1.6rem;">{{ str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT) }}</span>
+          <span style="flex:1; font-family:var(--serif); font-size:1rem; line-height:1.4;">{{ trim((string) preg_replace('/^.*?Cap[ií]tulo\s*\d+\s*[—–-]\s*/iu', '', $cap->titulo)) ?: $cap->titulo }}</span>
+          @if(in_array($cap->id, $leidasSerie, true))
+            <span style="font-family:var(--sans); font-size:0.62rem; letter-spacing:0.12em; text-transform:uppercase; color:#16a34a;">✓ leído</span>
+          @endif
+        </a>
+      @endforeach
+      @foreach($serie['proximos'] as $prox)
+        <div style="display:flex; align-items:baseline; gap:0.8rem; padding:0.6rem 0; border-bottom:1px solid var(--parchment-dark); color:var(--ink-muted); opacity:0.75;">
+          <span style="font-family:var(--sans); font-size:0.65rem; letter-spacing:0.12em; min-width:1.6rem;">··</span>
+          <span style="flex:1; font-family:var(--serif); font-size:1rem; line-height:1.4;">{{ trim((string) preg_replace('/^.*?Cap[ií]tulo\s*\d+\s*[—–-]\s*/iu', '', $prox->titulo)) ?: $prox->titulo }}</span>
+          <span style="font-family:var(--sans); font-size:0.62rem; letter-spacing:0.12em; text-transform:uppercase;">Próximamente · {{ $prox->fecha_publicacion->translatedFormat('j \d\e F') }}</span>
+        </div>
+      @endforeach
+    </div>
+
+    <a href="{{ route('narraciones.show', $siguienteSerie->slug) }}" class="read-more">{{ $algunLeido ? 'Seguir leyendo' : 'Empezar a leer' }} →</a>
+    <a href="{{ route('narraciones.serie', $primero->slug) }}" class="read-more" style="margin-left:1.5rem;">Ver toda la serie →</a>
+    <a href="{{ route('narraciones.serie.epub', $primero->slug) }}" class="read-more" style="margin-left:1.5rem;"><i class="bi bi-book"></i> Libro (EPUB)</a>
+  </div>
+</div>

@@ -13,7 +13,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [NarracionController::class, 'index'])->name('home');
 Route::get('/narraciones', [NarracionController::class, 'index'])->name('narraciones.index');
 Route::get('/narracion/{slug}', [NarracionController::class, 'show'])->name('narraciones.show');
+Route::get('/series', [NarracionController::class, 'series'])->name('series.index');
 Route::get('/serie/{slug}', [NarracionController::class, 'serie'])->name('narraciones.serie');
+Route::get('/serie/{slug}/epub', [NarracionController::class, 'downloadSerieEpub'])->name('narraciones.serie.epub');
 Route::get('/narracion/{slug}/descargar', [NarracionController::class, 'downloadPdf'])->name('narraciones.pdf');
 Route::post('/narracion/{slug}/reaccion', [NarracionController::class, 'react'])->name('narraciones.react');
 Route::post('/narracion/{slug}/comentario', [NarracionController::class, 'comment'])->name('narraciones.comment');
@@ -83,6 +85,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::post('/narraciones/bulk', [NarracionController::class, 'bulkAction'])->name('narraciones.bulk');
     Route::post('/narraciones/autosave', [NarracionController::class, 'autosave'])->name('narraciones.autosave');
     Route::post('/narraciones/upload-image', [NarracionController::class, 'uploadImage'])->name('narraciones.uploadImage');
+
+    // Series
+    Route::get('/series', [App\Http\Controllers\SerieController::class, 'index'])->name('series.index');
+    Route::put('/series/{serie}', [App\Http\Controllers\SerieController::class, 'update'])->name('series.update');
+    Route::delete('/series/{serie}', [App\Http\Controllers\SerieController::class, 'destroy'])->name('series.destroy');
 
     // Usuarios (solo admin)
     Route::get('/users', [App\Http\Controllers\UserController::class, 'index'])->name('users.index');
