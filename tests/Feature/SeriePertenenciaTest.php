@@ -166,4 +166,26 @@ class SeriePertenenciaTest extends TestCase
     {
         $this->get(route('admin.series.index'))->assertRedirect();
     }
+
+    public function test_el_listado_de_admin_presenta_cada_serie_con_sus_capitulos(): void
+    {
+        $serie = Serie::create(['titulo' => 'Retratos', 'ordenada' => false]);
+        $this->narracion('Retrato uno', ['serie_id' => $serie->id, 'fecha_publicacion' => now()->subDays(8)]);
+        $this->narracion('Suelta', ['fecha_publicacion' => now()->subDays(5)]);
+        $this->narracion('Retrato dos', ['serie_id' => $serie->id, 'fecha_publicacion' => now()->subDays(2)]);
+
+        $respuesta = $this->actingAs($this->admin)->get(route('admin.narraciones.index'))->assertOk()->assertSee('Serie · Retratos');
+
+        $this->assertSame(['Retrato uno', 'Retrato dos', 'Suelta'], $respuesta->viewData('narraciones')->pluck('titulo')->all());
+        $this->assertSame(1, substr_count($respuesta->getContent(), 'Serie · Retratos'));
+    }
+
+    public function test_con_filtros_el_listado_de_admin_va_plano(): void
+    {
+        $serie = Serie::create(['titulo' => 'Retratos', 'ordenada' => false]);
+        $this->narracion('Retrato uno', ['serie_id' => $serie->id]);
+
+        $this->actingAs($this->admin)->get(route('admin.narraciones.index', ['estado' => 'publicado']))
+            ->assertOk()->assertDontSee('Serie · Retratos');
+    }
 }

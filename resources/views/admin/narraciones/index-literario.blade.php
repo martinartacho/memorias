@@ -370,14 +370,30 @@
           </tr>
         </thead>
         <tbody>
+          @php $serieAnterior = null; @endphp
           @foreach($narraciones as $narracion)
+          @if(! $filtrado && $narracion->serie_id && $narracion->serie_id !== $serieAnterior)
+          <tr style="background:var(--parchment-mid);">
+            <td></td>
+            <td colspan="7" style="padding:0.6rem 0.75rem; font-family:var(--sans); font-size:0.7rem; letter-spacing:0.12em; text-transform:uppercase; color:var(--ink);">
+              <i class="bi bi-collection"></i>
+              <strong>Serie · {{ $narracion->serie?->titulo }}</strong>
+              <span style="color:var(--ink-muted);">
+                · {{ $conteoSeries[$narracion->serie_id] ?? 0 }} capítulos
+                · {{ $narracion->serie?->ordenada ? 'con orden' : 'sin orden' }}
+              </span>
+              <a href="{{ route('admin.series.index') }}" style="margin-left:0.75rem; color:var(--accent); text-decoration:none;">editar</a>
+            </td>
+          </tr>
+          @endif
+          @php $serieAnterior = $narracion->serie_id; $enSerie = ! $filtrado && $narracion->serie_id; @endphp
           <tr>
             <td style="text-align:center;">
               <input type="checkbox" class="row-check" name="ids[]" value="{{ $narracion->id }}"
                      form="bulk-form" onchange="updateBulkCount()">
             </td>
             <td>
-              <span class="an-title-strong">{{ $narracion->titulo }}</span>
+              <span class="an-title-strong" @if($enSerie) style="padding-left:1.25rem;" @endif>@if($enSerie)<span style="color:var(--ink-muted);">└ </span>@endif{{ $narracion->titulo }}</span>
               <span class="an-snippet">{{ Str::limit(strip_tags($narracion->contenido), 90) }}</span>
             </td>
             <td>

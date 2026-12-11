@@ -739,9 +739,25 @@ class NarracionController extends Controller
             'destacadas' => (clone $baseStats)->where('orden', 1000)->count(),
         ];
 
-        $narraciones = $query->paginate(20)->withQueryString();
+        // Sin filtros, cada serie se presenta seguida de sus capítulos (con filtros, la lista va plana)
+        $filtrado = $request->filled('q') || $request->filled('estado') || $request->filled('permiso') || $request->filled('destacada');
+        $conteoSeries = Narracion::whereNotNull('serie_id')->selectRaw('serie_id, count(*) as total')->groupBy('serie_id')->pluck('total', 'serie_id');
 
-        return view('admin.narraciones.index-literario', compact('narraciones', 'stats'));
+        if (! $filtrado && $conteoSeries->isNotEmpty()) {
+            $todas = SerieOrden::agrupar($query->with('serie')->get());
+            $pagina = max(1, (int) $request->input('page', 1));
+            $narraciones = new LengthAwarePaginator(
+                $todas->forPage($pagina, 20)->values(),
+                $todas->count(),
+                20,
+                $pagina,
+                ['path' => $request->url(), 'query' => $request->query()],
+            );
+        } else {
+            $narraciones = $query->with('serie')->paginate(20)->withQueryString();
+        }
+
+        return view('admin.narraciones.index-literario', compact('narraciones', 'stats', 'conteoSeries', 'filtrado'));
     }
 
     public function create()
