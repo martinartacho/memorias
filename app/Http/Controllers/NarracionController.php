@@ -2,15 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\ComentarioNuevo;
 use App\Models\Narracion;
 use App\Models\NarracionComment;
 use App\Models\NarracionReaction;
 use App\Models\Subscriber;
+use App\Models\User;
 use App\Support\SerieOrden;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Mpdf\Mpdf;
@@ -554,16 +557,37 @@ class NarracionController extends Controller
             return back()->with('error', 'Ya has dejado un comentario en esta narración. Puedes modificarlo o eliminarlo.');
         }
 
-        NarracionComment::create([
+        $comentario = NarracionComment::create([
             'narracion_id'  => $narracion->id,
             'subscriber_id' => $subscriber->id,
             'contenido'     => $request->contenido,
         ]);
 
+        $this->avisarComentario($comentario, $narracion);
+
         return redirect()
             ->route('narraciones.show', $slug)
             ->withFragment('comentarios')
             ->with('success', 'Comentario publicado.');
+    }
+
+    /** Un correo por comentario a quien edita (administradores y el autor de la narración). Un fallo de correo no impide comentar. */
+    private function avisarComentario(NarracionComment $comentario, Narracion $narracion): void
+    {
+        $destinatarios = User::query()
+            ->where(fn ($q) => $q->where('role', 'admin')
+                ->orWhere(fn ($w) => $w->whereIn('role', ['admin', 'editor'])->where('id', $narracion->user_id)))
+            ->pluck('email')
+            ->filter()
+            ->unique();
+
+        foreach ($destinatarios as $email) {
+            try {
+                Mail::to($email)->send(new ComentarioNuevo($comentario));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
     }
 
     public function updateComment(Request $request, string $slug, int $commentId)
