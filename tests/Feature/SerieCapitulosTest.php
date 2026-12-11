@@ -2,11 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\Linea;
+use App\Models\LineaConexion;
+use App\Models\LineaNarracion;
 use App\Models\Narracion;
 use App\Models\NarracionReaction;
 use App\Models\User;
 use App\Support\SerieOrden;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class SerieCapitulosTest extends TestCase
@@ -22,7 +26,7 @@ class SerieCapitulosTest extends TestCase
         return Narracion::create($extra + [
             'titulo' => $titulo,
             'contenido' => '<p>Texto de '.$titulo.'</p>',
-            'slug' => \Illuminate\Support\Str::slug($titulo),
+            'slug' => Str::slug($titulo),
             'fecha_publicacion' => now()->subDay(),
             'estado' => 'publicado',
             'user_id' => $this->autor->id,
@@ -289,5 +293,21 @@ class SerieCapitulosTest extends TestCase
         $this->assertSame(['Suelta'], $titulos);
         $this->assertContains('Cap dos', SerieOrden::candidatas($suelta)->pluck('titulo')->all());
         $this->assertNotContains('Cap uno', SerieOrden::candidatas($suelta)->pluck('titulo')->all());
+    }
+
+    public function test_una_narracion_en_una_linea_lineal_se_ve_aunque_tambien_tenga_capitulo_siguiente(): void
+    {
+        $uno = $this->narracion('Cap uno');
+        $dos = $this->narracion('Cap dos', ['after_id' => $uno->id]);
+        $otra = $this->narracion('Otra de la linea');
+
+        $linea = Linea::create(['titulo' => 'Mi línea', 'tipo' => 'lineal', 'user_id' => $this->autor->id, 'publica' => true]);
+        $nodoUno = LineaNarracion::create(['linea_id' => $linea->id, 'narracion_id' => $uno->id, 'orden' => 1]);
+        $nodoOtra = LineaNarracion::create(['linea_id' => $linea->id, 'narracion_id' => $otra->id, 'orden' => 2]);
+        LineaConexion::create(['from_id' => $nodoUno->id, 'to_id' => $nodoOtra->id, 'orden' => 1]);
+
+        $this->get(route('narraciones.show', $uno->slug))->assertOk()
+            ->assertSee('La historia continúa')
+            ->assertSee('Siguiente capítulo: Cap dos', false);
     }
 }
