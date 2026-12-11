@@ -21,7 +21,7 @@ class EpubSerie
      * @param  Collection<int, Narracion>  $capitulos  en orden de lectura
      * @return string ruta de un archivo temporal con el EPUB
      */
-    public function generar(string $titulo, ?string $sinopsis, Collection $capitulos, string $autor, string $editorial, string $ejemplarPara, string $url = ''): string
+    public function generar(string $titulo, ?string $sinopsis, Collection $capitulos, string $autor, string $editorial, string $ejemplarPara, string $url = '', ?array $proximo = null): string
     {
         $ruta = tempnam(sys_get_temp_dir(), 'epub');
         $zip = new ZipArchive;
@@ -41,6 +41,9 @@ class EpubSerie
             $zip->addFromString("OEBPS/text/$id.xhtml", $this->capitulo($cap->titulo, $cap->fecha_publicacion->translatedFormat('j \d\e F \d\e Y'), $this->aXhtml((string) $cap->contenido)));
         }
 
+        if ($proximo) {
+            $zip->addFromString('OEBPS/text/fin.xhtml', $this->fin($titulo, $proximo));
+        }
         $zip->addFromString('OEBPS/text/portada.xhtml', $this->portada($titulo, $sinopsis, $autor, $editorial, $ejemplarPara, $url));
         $zip->addFromString('OEBPS/nav.xhtml', $this->nav($titulo, $paginas));
         $zip->addFromString('OEBPS/toc.ncx', $this->ncx($titulo, $paginas));
@@ -48,7 +51,7 @@ class EpubSerie
         foreach ($this->imagenes as $img) {
             $zip->addFromString('OEBPS/images/'.$img['nombre'], file_get_contents($img['ruta']));
         }
-        $zip->addFromString('OEBPS/content.opf', $this->opf($titulo, $autor, $editorial, $paginas));
+        $zip->addFromString('OEBPS/content.opf', $this->opf($titulo, $autor, $editorial, $paginas, $proximo !== null));
 
         $zip->close();
 
@@ -67,7 +70,7 @@ class EpubSerie
             .'<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>';
     }
 
-    private function opf(string $titulo, string $autor, string $editorial, array $paginas): string
+    private function opf(string $titulo, string $autor, string $editorial, array $paginas, bool $conFin = false): string
     {
         $manifest = '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
             .'<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>'
@@ -78,6 +81,10 @@ class EpubSerie
         foreach ($paginas as $p) {
             $manifest .= '<item id="'.$p['id'].'" href="'.$p['file'].'" media-type="application/xhtml+xml"/>';
             $spine .= '<itemref idref="'.$p['id'].'"/>';
+        }
+        if ($conFin) {
+            $manifest .= '<item id="fin" href="text/fin.xhtml" media-type="application/xhtml+xml"/>';
+            $spine .= '<itemref idref="fin"/>';
         }
         foreach ($this->imagenes as $i => $img) {
             $manifest .= '<item id="img'.$i.'" href="images/'.$img['nombre'].'" media-type="'.$img['mime'].'"/>';
@@ -127,6 +134,17 @@ class EpubSerie
     private function capitulo(string $titulo, string $fecha, string $contenido): string
     {
         return $this->pagina($titulo, '<section><h1>'.$this->e($titulo).'</h1><p class="fecha">'.$this->e($fecha).'</p>'.$contenido.'</section>');
+    }
+
+    /** Última página: anuncia el capítulo siguiente cuando la serie tiene alguno pendiente. */
+    private function fin(string $titulo, array $proximo): string
+    {
+        $centro = ' style="text-align:center;"';
+
+        return $this->pagina($titulo, '<section class="portada"'.$centro.'>'
+            .'<p class="pie"'.$centro.'>Siguiente capítulo</p>'
+            .'<h1'.$centro.'>'.$this->e(mb_strtoupper($titulo)).' — '.$this->e($proximo['titulo']).'</h1>'
+            .'<p class="autor"'.$centro.'>'.$this->e($proximo['fecha']).'</p></section>');
     }
 
     private function nav(string $titulo, array $paginas): string

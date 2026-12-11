@@ -453,7 +453,14 @@ class NarracionController extends Controller
         $presentacion = $this->presentacionDeSerie($capitulos->first());
         $autor = $capitulos->first()->user?->name ?: __('site.name');
 
-        $ruta = (new EpubSerie)->generar($presentacion['tituloSerie'], $capitulos->first()->serie?->sinopsis ?: $capitulos->first()->sinopsis, $capitulos, $autor, __('site.name'), $email, url('/'));
+        $siguiente = SerieOrden::cadenas()->get($narracion->serie_id)['capitulos']
+            ->first(fn ($c) => $c->estado === 'promocion' && $c->permiso_lectura !== 'privado');
+        $proximo = $siguiente ? [
+            'titulo' => trim((string) preg_replace('/^.*?Cap[ií]tulo\s*\d+\s*[—–-]\s*/iu', '', $siguiente->titulo)) ?: $siguiente->titulo,
+            'fecha' => $siguiente->fecha_publicacion->translatedFormat('j \d\e F'),
+        ] : null;
+
+        $ruta = (new EpubSerie)->generar($presentacion['tituloSerie'], $capitulos->first()->serie?->sinopsis ?: $capitulos->first()->sinopsis, $capitulos, $autor, __('site.name'), $email, url('/'), $proximo);
 
         return response()->download($ruta, Str::slug($presentacion['tituloSerie']).'.epub', ['Content-Type' => 'application/epub+zip'])
             ->deleteFileAfterSend(true);

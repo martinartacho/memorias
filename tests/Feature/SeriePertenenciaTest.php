@@ -307,4 +307,31 @@ class SeriePertenenciaTest extends TestCase
 
         $this->assertStringNotContainsString('EPUB', (new NarracionPublicada($suelta))->render());
     }
+
+    public function test_la_ultima_pagina_anuncia_el_siguiente_capitulo_pendiente(): void
+    {
+        $serie = Serie::create(['titulo' => 'Linaje', 'ordenada' => false]);
+        $uno = $this->narracion('Linaje. Capítulo 1 — El origen', ['serie_id' => $serie->id, 'fecha_publicacion' => now()->subDays(9)]);
+        $this->narracion('Linaje. Capítulo 2 — El viaje', ['serie_id' => $serie->id, 'fecha_publicacion' => now()->subDays(2)]);
+        $this->narracion('Linaje. Capítulo 3 — La partida', ['serie_id' => $serie->id, 'estado' => 'promocion', 'fecha_publicacion' => now()->addDays(3)]);
+        $this->narracion('Linaje. Capítulo 4 — El regreso', ['serie_id' => $serie->id, 'estado' => 'promocion', 'fecha_publicacion' => now()->addDays(10)]);
+
+        $zip = $this->abrirEpub($this->actingAs($this->admin)->get(route('narraciones.serie.epub', $uno->slug))->assertOk());
+        $fin = $zip->getFromName('OEBPS/text/fin.xhtml');
+
+        $this->assertStringContainsString('Siguiente capítulo', $fin);
+        $this->assertStringContainsString('LINAJE — La partida', $fin);
+        $this->assertStringNotContainsString('El regreso', $fin);
+        $this->assertStringContainsString(now()->addDays(3)->translatedFormat('j \d\e F'), $fin);
+        $this->assertStringContainsString('fin.xhtml', $zip->getFromName('OEBPS/content.opf'));
+    }
+
+    public function test_sin_capitulos_pendientes_no_hay_pagina_final(): void
+    {
+        $uno = $this->serieParaLibro();
+
+        $zip = $this->abrirEpub($this->actingAs($this->admin)->get(route('narraciones.serie.epub', $uno->slug))->assertOk());
+
+        $this->assertFalse($zip->getFromName('OEBPS/text/fin.xhtml'));
+    }
 }
