@@ -229,6 +229,7 @@ class SeriePertenenciaTest extends TestCase
         $this->assertStringContainsString('Retrato dos', $zip->getFromName('OEBPS/text/cap2.xhtml'));
         $this->assertStringContainsString($this->admin->email, $zip->getFromName('OEBPS/text/portada.xhtml'));
         $this->assertStringContainsString('Gente del pueblo', $zip->getFromName('OEBPS/text/portada.xhtml'));
+        $this->assertStringContainsString(parse_url(url('/'), PHP_URL_HOST), $zip->getFromName('OEBPS/text/portada.xhtml'));
 
         foreach (['OEBPS/content.opf', 'OEBPS/nav.xhtml', 'OEBPS/toc.ncx', 'OEBPS/text/portada.xhtml', 'OEBPS/text/cap1.xhtml', 'OEBPS/text/cap2.xhtml', 'META-INF/container.xml'] as $parte) {
             $doc = new \DOMDocument;

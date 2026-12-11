@@ -453,7 +453,7 @@ class NarracionController extends Controller
         $presentacion = $this->presentacionDeSerie($capitulos->first());
         $autor = $capitulos->first()->user?->name ?: __('site.name');
 
-        $ruta = (new EpubSerie)->generar($presentacion['tituloSerie'], $capitulos->first()->serie?->sinopsis ?: $capitulos->first()->sinopsis, $capitulos, $autor, __('site.name'), $email);
+        $ruta = (new EpubSerie)->generar($presentacion['tituloSerie'], $capitulos->first()->serie?->sinopsis ?: $capitulos->first()->sinopsis, $capitulos, $autor, __('site.name'), $email, url('/'));
 
         return response()->download($ruta, Str::slug($presentacion['tituloSerie']).'.epub', ['Content-Type' => 'application/epub+zip'])
             ->deleteFileAfterSend(true);

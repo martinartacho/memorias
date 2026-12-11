@@ -21,7 +21,7 @@ class EpubSerie
      * @param  Collection<int, Narracion>  $capitulos  en orden de lectura
      * @return string ruta de un archivo temporal con el EPUB
      */
-    public function generar(string $titulo, ?string $sinopsis, Collection $capitulos, string $autor, string $editorial, string $ejemplarPara): string
+    public function generar(string $titulo, ?string $sinopsis, Collection $capitulos, string $autor, string $editorial, string $ejemplarPara, string $url = ''): string
     {
         $ruta = tempnam(sys_get_temp_dir(), 'epub');
         $zip = new ZipArchive;
@@ -41,7 +41,7 @@ class EpubSerie
             $zip->addFromString("OEBPS/text/$id.xhtml", $this->capitulo($cap->titulo, $cap->fecha_publicacion->translatedFormat('j \d\e F \d\e Y'), $this->aXhtml((string) $cap->contenido)));
         }
 
-        $zip->addFromString('OEBPS/text/portada.xhtml', $this->portada($titulo, $sinopsis, $autor, $editorial, $ejemplarPara));
+        $zip->addFromString('OEBPS/text/portada.xhtml', $this->portada($titulo, $sinopsis, $autor, $editorial, $ejemplarPara, $url));
         $zip->addFromString('OEBPS/nav.xhtml', $this->nav($titulo, $paginas));
         $zip->addFromString('OEBPS/toc.ncx', $this->ncx($titulo, $paginas));
         $zip->addFromString('OEBPS/styles.css', $this->css());
@@ -105,14 +105,21 @@ class EpubSerie
             .'<body>'.$cuerpo.'</body></html>';
     }
 
-    private function portada(string $titulo, ?string $sinopsis, string $autor, string $editorial, string $ejemplarPara): string
+    private function portada(string $titulo, ?string $sinopsis, string $autor, string $editorial, string $ejemplarPara, string $url): string
     {
-        $cuerpo = '<section class="portada"><h1>'.$this->e($titulo).'</h1>'
-            .'<p class="autor">'.$this->e($autor).'</p>';
+        $centro = ' style="text-align:center;"';
+        $cuerpo = '<section class="portada"'.$centro.'><h1'.$centro.'>'.$this->e($titulo).'</h1>'
+            .'<p class="autor"'.$centro.'>'.$this->e($autor).'</p>';
         if (filled($sinopsis)) {
             $cuerpo .= '<p class="sinopsis">'.nl2br($this->e(trim((string) $sinopsis)), true).'</p>';
         }
-        $cuerpo .= '<p class="pie">'.$this->e($editorial).'<br/>Ejemplar para: '.$this->e($ejemplarPara).'</p></section>';
+        $sitio = $url !== '' ? (parse_url($url, PHP_URL_HOST) ?: $url) : '';
+        $cuerpo .= '<p class="pie"'.$centro.'>'.$this->e($editorial);
+        if ($sitio !== '') {
+            $cuerpo .= '<br/><a href="'.$this->e($url).'">'.$this->e($sitio).'</a>';
+        }
+        $cuerpo .= '<br/>Ejemplar para: '.$this->e($ejemplarPara).'</p>'
+            .'<p class="pie"'.$centro.'>Pasa la página para empezar a leer.</p></section>';
 
         return $this->pagina($titulo, $cuerpo);
     }
