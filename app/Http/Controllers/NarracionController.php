@@ -11,13 +11,13 @@ use App\Models\User;
 use App\Support\SerieOrden;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Mpdf\Mpdf;
-use Mpdf\MpdfException;
 
 class NarracionController extends Controller
 {
@@ -37,14 +37,14 @@ class NarracionController extends Controller
     private function identificadorVotante(Request $request): string
     {
         if ($this->esAdmin() || auth()->check()) {
-            return 'u:' . auth()->id();
+            return 'u:'.auth()->id();
         }
 
         if ($this->esSubscritorVerificado($request)) {
-            return 's:' . $request->cookie('subscriber_token');
+            return 's:'.$request->cookie('subscriber_token');
         }
 
-        return 'ip:' . md5($request->ip() . $request->userAgent());
+        return 'ip:'.md5($request->ip().$request->userAgent());
     }
 
     private function haValorado(Request $request, Narracion $narracion): bool
@@ -58,16 +58,19 @@ class NarracionController extends Controller
     private function datosSerie(Request $request, Narracion $narracion, bool $esAdmin): array
     {
         $visibles = fn () => Narracion::visible()
-            ->when(!$esAdmin, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'));
+            ->when(! $esAdmin, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'));
 
-        $anterior  = $narracion->after_id ? $visibles()->find($narracion->after_id) : null;
+        $anterior = $narracion->after_id ? $visibles()->find($narracion->after_id) : null;
         $siguiente = $visibles()->where('after_id', $narracion->id)->first();
+        if ($siguiente && ! $esAdmin && in_array($siguiente->id, SerieOrden::ocultasPorAvance(), true)) {
+            $siguiente = null;
+        }
 
         return [
-            'anterior'  => $anterior,
+            'anterior' => $anterior,
             'siguiente' => $siguiente,
-            'capitulo'  => ($anterior || $siguiente) ? SerieOrden::numeroDeCapitulo($narracion) : null,
-            'miVoto'    => NarracionReaction::where('narracion_id', $narracion->id)
+            'capitulo' => ($anterior || $siguiente) ? SerieOrden::numeroDeCapitulo($narracion) : null,
+            'miVoto' => NarracionReaction::where('narracion_id', $narracion->id)
                 ->where('identifier', $this->identificadorVotante($request))
                 ->value('tipo'),
         ];
@@ -100,9 +103,9 @@ class NarracionController extends Controller
     public function index(Request $request)
     {
         $esSubscriptor = $this->esSubscritorVerificado($request);
-        $esAdmin       = $this->esAdmin();
-        $hoy           = now()->toDateString();
-        $q             = trim($request->input('q', ''));
+        $esAdmin = $this->esAdmin();
+        $hoy = now()->toDateString();
+        $q = trim($request->input('q', ''));
 
         // Base: publicado + promocion
         // Las fechas futuras se muestran a todos como teaser (el contenido
@@ -118,18 +121,23 @@ class NarracionController extends Controller
             $query->where('permiso_lectura', 'publico');
         }
 
+        // Los capítulos de serie que todavía no tocan (más allá de los próximos) no se listan a visitantes
+        if (! $esAdmin && ($ocultasAvance = SerieOrden::ocultasPorAvance())) {
+            $query->whereNotIn('id', $ocultasAvance);
+        }
+
         // Búsqueda por título
         if ($q !== '') {
-            $query->where('titulo', 'like', '%' . $q . '%');
+            $query->where('titulo', 'like', '%'.$q.'%');
         }
 
         // Ordenación
         $orden = $request->input('orden', 'fecha_desc');
         match ($orden) {
-            'fecha_asc'   => $query->orderBy('fecha_publicacion', 'asc'),
-            'titulo_asc'  => $query->orderBy('titulo', 'asc'),
+            'fecha_asc' => $query->orderBy('fecha_publicacion', 'asc'),
+            'titulo_asc' => $query->orderBy('titulo', 'asc'),
             'titulo_desc' => $query->orderBy('titulo', 'desc'),
-            default       => $query->orderBy('fecha_publicacion', 'desc'),
+            default => $query->orderBy('fecha_publicacion', 'desc'),
         };
 
         // Narración destacada: solo cuando no hay búsqueda activa
@@ -160,7 +168,7 @@ class NarracionController extends Controller
 
         // Títulos ocultos para visitantes anónimos (teaser de seguidores)
         $ocultas = collect();
-        if (!$esAdmin && !$esSubscriptor && $q === '') {
+        if (! $esAdmin && ! $esSubscriptor && $q === '') {
             $ocultas = Narracion::publicado()
                 ->where('permiso_lectura', 'seguidores')
                 ->where('fecha_publicacion', '<=', $hoy)
@@ -171,34 +179,76 @@ class NarracionController extends Controller
         // Capítulos 1 de series con más de un capítulo: llevan el enlace «Ver toda la serie»
         $primerosDeSerie = Narracion::whereNotNull('after_id')->pluck('after_id')->all();
 
-        // Si el destacado es el capítulo 1 de una serie, la tarjeta presenta la serie entera
-        $destacadaSerie = null;
-        if ($featured && in_array($featured->id, $primerosDeSerie, true)) {
-            $capitulosSerie = $this->capitulosDeSerie($featured, $esAdmin);
-            if ($capitulosSerie->count() > 1) {
-                $destacadaSerie = $this->presentacionDeSerie($capitulosSerie->first()) + [
-                    'capitulos' => $capitulosSerie,
-                    'leidas'    => $this->capitulosLeidos($request, $capitulosSerie),
-                ];
+        // Cada serie con capítulos publicados se presenta con su propia tarjeta (la del destacado, primero)
+        $seriesCards = $q === '' ? $this->tarjetasDeSeries($request, $featured, $esAdmin, $esSubscriptor, $primerosDeSerie) : collect();
+        $featuredEsSerie = $featured && $seriesCards->contains(fn ($c) => $c['primero']->id === $featured->id);
+
+        return view('narraciones.index-literario',
+            compact('narraciones', 'featured', 'seriesCards', 'featuredEsSerie', 'esSubscriptor', 'esAdmin', 'ocultas', 'q', 'orden', 'primerosDeSerie'));
+    }
+
+    /** Una tarjeta por serie (con más de un capítulo ya publicado), la del destacado primero y luego por fecha. */
+    private function tarjetasDeSeries(Request $request, ?Narracion $featured, bool $esAdmin, bool $esSubscriptor, array $primerosDeSerie): Collection
+    {
+        $hoy = now()->toDateString();
+        $ocultasAvance = $esAdmin ? [] : SerieOrden::ocultasPorAvance();
+
+        $raices = Narracion::publicado()
+            ->where('fecha_publicacion', '<=', $hoy)
+            ->whereNull('after_id')
+            ->whereIn('id', $primerosDeSerie)
+            ->when(! $esAdmin && $esSubscriptor, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'))
+            ->when(! $esAdmin && ! $esSubscriptor, fn ($q) => $q->where('permiso_lectura', 'publico'))
+            ->orderByDesc('fecha_publicacion')
+            ->get();
+
+        if ($featured) {
+            $raices = $raices->sortBy(fn (Narracion $n) => $n->id === $featured->id ? 0 : 1)->values();
+        }
+
+        return $raices->map(function (Narracion $raiz) use ($request, $esAdmin, $ocultasAvance) {
+            $capitulos = $this->capitulosDeSerie($raiz, $esAdmin);
+            if ($capitulos->count() < 2) {
+                return null;
+            }
+
+            return $this->presentacionDeSerie($capitulos->first()) + [
+                'primero' => $raiz,
+                'capitulos' => $capitulos,
+                'leidas' => $this->capitulosLeidos($request, $capitulos),
+                'proximos' => $this->proximosDeSerie($raiz, $ocultasAvance),
+            ];
+        })->filter()->values();
+    }
+
+    /** Capítulos en promoción de la serie que se anuncian (los próximos, sin los que aún no tocan). */
+    private function proximosDeSerie(Narracion $raiz, array $ocultasAvance): Collection
+    {
+        $proximos = collect();
+        $vistos = [];
+
+        for ($actual = $raiz; $actual && ! isset($vistos[$actual->id]); $actual = Narracion::where('after_id', $actual->id)->first()) {
+            $vistos[$actual->id] = true;
+            if ($actual->estado === 'promocion' && ! in_array($actual->id, $ocultasAvance, true)) {
+                $proximos->push($actual);
             }
         }
 
-        return view('narraciones.index-literario',
-            compact('narraciones', 'featured', 'destacadaSerie', 'esSubscriptor', 'esAdmin', 'ocultas', 'q', 'orden', 'primerosDeSerie'));
+        return $proximos;
     }
 
     /** Capítulos visibles de la serie a la que pertenece esta narración, en orden (desde el primero). */
-    private function capitulosDeSerie(Narracion $narracion, bool $esAdmin): \Illuminate\Support\Collection
+    private function capitulosDeSerie(Narracion $narracion, bool $esAdmin): Collection
     {
         $hoy = now()->toDateString();
         $visibles = fn () => Narracion::publicado()
             ->where('fecha_publicacion', '<=', $hoy)
-            ->when(!$esAdmin, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'));
+            ->when(! $esAdmin, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'));
 
         // Subir hasta el primer capítulo y bajar por los siguientes
         $raiz = $narracion;
         $vistos = [$raiz->id];
-        while ($raiz->after_id && ($padre = Narracion::find($raiz->after_id)) && !in_array($padre->id, $vistos, true)) {
+        while ($raiz->after_id && ($padre = Narracion::find($raiz->after_id)) && ! in_array($padre->id, $vistos, true)) {
             $raiz = $padre;
             $vistos[] = $padre->id;
         }
@@ -206,7 +256,7 @@ class NarracionController extends Controller
         $capitulos = collect();
         $actual = $raiz;
         $puestos = [];
-        while ($actual && !isset($puestos[$actual->id])) {
+        while ($actual && ! isset($puestos[$actual->id])) {
             $puestos[$actual->id] = true;
             $capitulos->push($actual);
             $actual = Narracion::where('after_id', $actual->id)->first();
@@ -219,7 +269,7 @@ class NarracionController extends Controller
     }
 
     /** Capítulos ya leídos por esta persona (cookie del navegador + registro de lecturas). */
-    private function capitulosLeidos(Request $request, \Illuminate\Support\Collection $capitulos): array
+    private function capitulosLeidos(Request $request, Collection $capitulos): array
     {
         $leidas = array_filter(array_map('intval', explode(',', (string) $request->cookie('narraciones_leidas'))));
         $leidas = array_merge($leidas, DB::table('narracion_lecturas')
@@ -237,7 +287,7 @@ class NarracionController extends Controller
 
         return [
             'tituloSerie' => trim((string) preg_replace('/\.?\s*Cap[ií]tulo\s*\d+.*$/iu', '', $primero->titulo)) ?: $primero->titulo,
-            'resumen'     => filled($primero->sinopsis) ? trim($primero->sinopsis) : Str::limit($resumen, 380),
+            'resumen' => filled($primero->sinopsis) ? trim($primero->sinopsis) : Str::limit($resumen, 380),
         ];
     }
 
@@ -251,7 +301,7 @@ class NarracionController extends Controller
         $hoy = now()->toDateString();
         $visibles = fn () => Narracion::publicado()
             ->where('fecha_publicacion', '<=', $hoy)
-            ->when(!$esAdmin, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'));
+            ->when(! $esAdmin, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'));
 
         $narracion = $visibles()->where('slug', $slug)->firstOrFail();
 
@@ -265,12 +315,12 @@ class NarracionController extends Controller
         $esSubscriptor = $this->esSubscritorVerificado($request);
 
         return view('narraciones.serie-literario', $this->presentacionDeSerie($primero) + [
-            'capitulos'     => $capitulos,
-            'primero'       => $primero,
-            'leidas'        => $this->capitulosLeidos($request, $capitulos),
-            'lecturas'      => $capitulos->sum('count_read'),
+            'capitulos' => $capitulos,
+            'primero' => $primero,
+            'leidas' => $this->capitulosLeidos($request, $capitulos),
+            'lecturas' => $capitulos->sum('count_read'),
             'esSubscriptor' => $esSubscriptor,
-            'esAdmin'       => $esAdmin,
+            'esAdmin' => $esAdmin,
         ]);
     }
 
@@ -284,26 +334,30 @@ class NarracionController extends Controller
 
         // Visitantes: publicado + promocion. El admin también puede previsualizar borradores.
         $narracion = Narracion::where('slug', $slug)
-            ->when(!$esAdmin, fn ($query) => $query->visible())
+            ->when(! $esAdmin, fn ($query) => $query->visible())
             ->first();
 
-        if (!$narracion) {
+        if (! $narracion) {
             $sinNumero = preg_replace('/-\d{9,}$/', '', $slug);
 
-            if ($sinNumero !== $slug && Narracion::where('slug', $sinNumero)->when(!$esAdmin, fn ($query) => $query->visible())->exists()) {
+            if ($sinNumero !== $slug && Narracion::where('slug', $sinNumero)->when(! $esAdmin, fn ($query) => $query->visible())->exists()) {
                 return redirect()->route('narraciones.show', $sinNumero, 301);
             }
 
             abort(404);
         }
 
-        if (!in_array($narracion->estado, ['publicado', 'promocion'], true)) {
+        if (! in_array($narracion->estado, ['publicado', 'promocion'], true)) {
             $this->autorizarEdicion($narracion);
         }
 
+        if (! $esAdmin && in_array($narracion->id, SerieOrden::ocultasPorAvance(), true)) {
+            abort(404);
+        }
+
         $esSubscriptor = $this->esSubscritorVerificado($request);
-        $hoy           = now()->toDateString();
-        $esFutura      = $narracion->fecha_publicacion->toDateString() > $hoy;
+        $hoy = now()->toDateString();
+        $esFutura = $narracion->fecha_publicacion->toDateString() > $hoy;
 
         // Suscriptor activo (para comentarios)
         $subscriber = $esSubscriptor
@@ -311,10 +365,10 @@ class NarracionController extends Controller
             : null;
 
         // Comentarios públicos (solo narraciones no futuras)
-        $comentarios  = $esFutura ? collect() : $narracion->comments()->with('subscriber')->get();
+        $comentarios = $esFutura ? collect() : $narracion->comments()->with('subscriber')->get();
 
         // Comentario propio del suscriptor actual (null si no ha comentado)
-        $miComentario = ($subscriber && !$esFutura)
+        $miComentario = ($subscriber && ! $esFutura)
             ? NarracionComment::where('narracion_id', $narracion->id)
                 ->where('subscriber_id', $subscriber->id)
                 ->first()
@@ -334,12 +388,12 @@ class NarracionController extends Controller
         }
 
         $canAccess = match ($narracion->permiso_lectura) {
-            'publico'    => true,
+            'publico' => true,
             'seguidores' => $esSubscriptor,
-            default      => false,
+            default => false,
         };
 
-        if (!$canAccess) {
+        if (! $canAccess) {
             return redirect()->route('suscripcion.form', ['slug' => $slug]);
         }
 
@@ -356,7 +410,7 @@ class NarracionController extends Controller
                 ->where('fecha_publicacion', '<=', $hoy)
                 ->find($narracion->after_id);
 
-            if ($previo && $previo->pide_valoracion && !$this->haValorado($request, $previo)) {
+            if ($previo && $previo->pide_valoracion && ! $this->haValorado($request, $previo)) {
                 return redirect()->route('narraciones.show', $previo->slug)
                     ->with('serie_aviso', 'Para seguir con el siguiente capítulo, valora primero este con 👍 o 👎.');
             }
@@ -371,8 +425,8 @@ class NarracionController extends Controller
         // Lectura única por visitante: recargar o volver a abrir no suma
         $nuevaLectura = DB::table('narracion_lecturas')->insertOrIgnore([
             'narracion_id' => $narracion->id,
-            'identifier'   => $this->identificadorVotante($request),
-            'created_at'   => now(),
+            'identifier' => $this->identificadorVotante($request),
+            'created_at' => now(),
         ]);
         if ($nuevaLectura) {
             $narracion->increment('count_read');
@@ -393,22 +447,22 @@ class NarracionController extends Controller
             ->where('estado', 'publicado')
             ->firstOrFail();
 
-        $esAdmin       = $this->esAdmin();
+        $esAdmin = $this->esAdmin();
         $esSubscriptor = $this->esSubscritorVerificado($request);
-        $hoy           = now()->toDateString();
+        $hoy = now()->toDateString();
 
         // Narraciones con fecha futura: no disponibles aún
-        if ($narracion->fecha_publicacion->toDateString() > $hoy && !$esAdmin) {
+        if ($narracion->fecha_publicacion->toDateString() > $hoy && ! $esAdmin) {
             abort(403, 'Esta narración aún no está disponible.');
         }
 
         // Acceso: solo suscriptores y admins
-        if (!$esAdmin && !$esSubscriptor) {
+        if (! $esAdmin && ! $esSubscriptor) {
             return redirect()->route('suscripcion.form', ['slug' => $slug]);
         }
 
         // Privadas: solo admin
-        if ($narracion->permiso_lectura === 'privado' && !$esAdmin) {
+        if ($narracion->permiso_lectura === 'privado' && ! $esAdmin) {
             abort(403);
         }
 
@@ -416,7 +470,7 @@ class NarracionController extends Controller
         if ($esAdmin) {
             $emailSuscriptor = auth()->user()->email;
         } else {
-            $subscriber      = Subscriber::where('token', $request->cookie('subscriber_token'))->first();
+            $subscriber = Subscriber::where('token', $request->cookie('subscriber_token'))->first();
             $emailSuscriptor = $subscriber?->email ?? 'suscriptor';
         }
 
@@ -425,13 +479,13 @@ class NarracionController extends Controller
 
         // Generar PDF con mPDF
         $mpdf = new Mpdf([
-            'mode'          => 'utf-8',
-            'format'        => 'A4',
-            'margin_left'   => 25,
-            'margin_right'  => 25,
-            'margin_top'    => 20,
+            'mode' => 'utf-8',
+            'format' => 'A4',
+            'margin_left' => 25,
+            'margin_right' => 25,
+            'margin_top' => 20,
             'margin_bottom' => 20,
-            'tempDir'       => sys_get_temp_dir(),
+            'tempDir' => sys_get_temp_dir(),
         ]);
 
         // Pie de página en cada hoja
@@ -439,8 +493,8 @@ class NarracionController extends Controller
             <table width="100%" style="font-family:\'Courier New\',monospace; font-size:6pt;
                    letter-spacing:0.1em; text-transform:uppercase; color:#b0a898; border-top:0.5pt solid #e0d8d0;">
               <tr>
-                <td>Documento para: <strong>' . htmlspecialchars($emailSuscriptor) . '</strong></td>
-                <td align="right">' . __('site.name') . ' &nbsp;·&nbsp; Pág. {PAGENO}/{nbpg}</td>
+                <td>Documento para: <strong>'.htmlspecialchars($emailSuscriptor).'</strong></td>
+                <td align="right">'.__('site.name').' &nbsp;·&nbsp; Pág. {PAGENO}/{nbpg}</td>
               </tr>
             </table>
         ');
@@ -456,11 +510,11 @@ class NarracionController extends Controller
         $mpdf->WriteHTML($html);
 
         // Nombre de archivo limpio
-        $filename = Str::slug($narracion->titulo) . '.pdf';
+        $filename = Str::slug($narracion->titulo).'.pdf';
 
         return response($mpdf->Output($filename, 'S'))
             ->header('Content-Type', 'application/pdf')
-            ->header('Content-Disposition', 'attachment; filename="' . $filename . '"');
+            ->header('Content-Disposition', 'attachment; filename="'.$filename.'"');
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -486,9 +540,9 @@ class NarracionController extends Controller
 
         if ($yaVotado) {
             return response()->json([
-                'ok'       => false,
-                'motivo'   => 'ya_votado',
-                'likes'    => $narracion->count_feedback,
+                'ok' => false,
+                'motivo' => 'ya_votado',
+                'likes' => $narracion->count_feedback,
                 'dislikes' => $narracion->count_dislikes,
             ]);
         }
@@ -496,8 +550,8 @@ class NarracionController extends Controller
         // Registrar reacción e incrementar contador
         NarracionReaction::create([
             'narracion_id' => $narracion->id,
-            'identifier'   => $identifier,
-            'tipo'         => $request->tipo,
+            'identifier' => $identifier,
+            'tipo' => $request->tipo,
         ]);
 
         if ($request->tipo === 'like') {
@@ -509,9 +563,9 @@ class NarracionController extends Controller
         $narracion->refresh();
 
         return response()->json([
-            'ok'       => true,
-            'tipo'     => $request->tipo,
-            'likes'    => $narracion->count_feedback,
+            'ok' => true,
+            'tipo' => $request->tipo,
+            'likes' => $narracion->count_feedback,
             'dislikes' => $narracion->count_dislikes,
         ]);
     }
@@ -523,7 +577,7 @@ class NarracionController extends Controller
     public function comment(Request $request, string $slug)
     {
         // Solo suscriptores verificados
-        if (!$this->esSubscritorVerificado($request) && !$this->esAdmin()) {
+        if (! $this->esSubscritorVerificado($request) && ! $this->esAdmin()) {
             return redirect()->route('suscripcion.form', ['slug' => $slug])
                 ->with('error', 'Debes ser suscriptor verificado para comentar.');
         }
@@ -537,14 +591,14 @@ class NarracionController extends Controller
             'contenido' => 'required|string|min:3|max:1000',
         ], [
             'contenido.required' => 'El comentario no puede estar vacío.',
-            'contenido.min'      => 'El comentario debe tener al menos 3 caracteres.',
-            'contenido.max'      => 'El comentario no puede superar los 1000 caracteres.',
+            'contenido.min' => 'El comentario debe tener al menos 3 caracteres.',
+            'contenido.max' => 'El comentario no puede superar los 1000 caracteres.',
         ]);
 
         // Obtener el subscriber
         $subscriber = Subscriber::where('token', $request->cookie('subscriber_token'))->first();
 
-        if (!$subscriber) {
+        if (! $subscriber) {
             return back()->with('error', 'No se ha podido identificar tu cuenta de suscriptor.');
         }
 
@@ -558,9 +612,9 @@ class NarracionController extends Controller
         }
 
         $comentario = NarracionComment::create([
-            'narracion_id'  => $narracion->id,
+            'narracion_id' => $narracion->id,
             'subscriber_id' => $subscriber->id,
-            'contenido'     => $request->contenido,
+            'contenido' => $request->contenido,
         ]);
 
         $this->avisarComentario($comentario, $narracion);
@@ -596,9 +650,9 @@ class NarracionController extends Controller
 
         // Solo el propio suscriptor o el admin pueden editar
         $subscriber = Subscriber::where('token', $request->cookie('subscriber_token'))->first();
-        $esPropio   = $subscriber && $comment->subscriber_id === $subscriber->id;
+        $esPropio = $subscriber && $comment->subscriber_id === $subscriber->id;
 
-        if (!$this->esAdmin() && !$esPropio) {
+        if (! $this->esAdmin() && ! $esPropio) {
             abort(403);
         }
 
@@ -606,8 +660,8 @@ class NarracionController extends Controller
             'contenido' => 'required|string|min:3|max:1000',
         ], [
             'contenido.required' => 'El comentario no puede estar vacío.',
-            'contenido.min'      => 'El comentario debe tener al menos 3 caracteres.',
-            'contenido.max'      => 'El comentario no puede superar los 1000 caracteres.',
+            'contenido.min' => 'El comentario debe tener al menos 3 caracteres.',
+            'contenido.max' => 'El comentario no puede superar los 1000 caracteres.',
         ]);
 
         $comment->update(['contenido' => $request->contenido]);
@@ -624,9 +678,9 @@ class NarracionController extends Controller
 
         // Admin o el propio suscriptor pueden eliminar
         $subscriber = Subscriber::where('token', $request->cookie('subscriber_token'))->first();
-        $esPropio   = $subscriber && $comment->subscriber_id === $subscriber->id;
+        $esPropio = $subscriber && $comment->subscriber_id === $subscriber->id;
 
-        if (!$this->esAdmin() && !$esPropio) {
+        if (! $this->esAdmin() && ! $esPropio) {
             abort(403);
         }
 
@@ -644,7 +698,7 @@ class NarracionController extends Controller
 
     public function adminIndex(Request $request)
     {
-        $user  = auth()->user();
+        $user = auth()->user();
         $query = Narracion::query();
 
         // Editor: solo sus propias narraciones
@@ -677,11 +731,11 @@ class NarracionController extends Controller
 
         // Ordenación
         match ($request->input('orden', 'fecha_desc')) {
-            'fecha_asc'   => $query->orderBy('fecha_publicacion', 'asc'),
-            'titulo_asc'  => $query->orderBy('titulo', 'asc'),
+            'fecha_asc' => $query->orderBy('fecha_publicacion', 'asc'),
+            'titulo_asc' => $query->orderBy('titulo', 'asc'),
             'titulo_desc' => $query->orderBy('titulo', 'desc'),
-            'lecturas'    => $query->orderBy('count_read', 'desc'),
-            default       => $query->orderBy('fecha_publicacion', 'desc'),
+            'lecturas' => $query->orderBy('count_read', 'desc'),
+            default => $query->orderBy('fecha_publicacion', 'desc'),
         };
 
         // Stats sobre el scope del usuario (sin filtros de búsqueda)
@@ -690,10 +744,10 @@ class NarracionController extends Controller
             $baseStats->where('user_id', $user->id);
         }
         $stats = [
-            'total'      => (clone $baseStats)->count(),
+            'total' => (clone $baseStats)->count(),
             'publicadas' => (clone $baseStats)->where('estado', 'publicado')->count(),
             'borradores' => (clone $baseStats)->where('estado', 'borrador')->count(),
-            'promocion'  => (clone $baseStats)->where('estado', 'promocion')->count(),
+            'promocion' => (clone $baseStats)->where('estado', 'promocion')->count(),
             'destacadas' => (clone $baseStats)->where('orden', 1000)->count(),
         ];
 
@@ -710,14 +764,14 @@ class NarracionController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'titulo'            => 'required|string|max:255',
-            'contenido'         => 'required',
+            'titulo' => 'required|string|max:255',
+            'contenido' => 'required',
             'fecha_publicacion' => 'required|date',
-            'estado'            => 'required|in:borrador,publicado,promocion',
-            'orden'             => 'nullable|integer|in:0,1000',
-            'after_id'          => ['nullable', 'integer', 'exists:narracions,id', 'unique:narracions,after_id'],
-            'sinopsis'          => 'nullable|string|max:1500',
-            'permiso_lectura'   => 'nullable|in:publico,seguidores,privado',
+            'estado' => 'required|in:borrador,publicado,promocion',
+            'orden' => 'nullable|integer|in:0,1000',
+            'after_id' => ['nullable', 'integer', 'exists:narracions,id', 'unique:narracions,after_id'],
+            'sinopsis' => 'nullable|string|max:1500',
+            'permiso_lectura' => 'nullable|in:publico,seguidores,privado',
         ], ['after_id.unique' => 'Esa narración ya tiene un capítulo siguiente.']);
 
         // Corrección automática de estado: publicado + fecha futura → promocion
@@ -728,19 +782,19 @@ class NarracionController extends Controller
         }
 
         Narracion::create([
-            'after_id'          => $request->after_id ?: null,
-            'pide_valoracion'   => $request->boolean('pide_valoracion'),
-            'sinopsis'          => filled($request->sinopsis) ? trim($request->sinopsis) : null,
-            'titulo'            => $request->titulo,
-            'contenido'         => $request->contenido,
-            'slug'              => $this->uniqueSlug($request->titulo),
+            'after_id' => $request->after_id ?: null,
+            'pide_valoracion' => $request->boolean('pide_valoracion'),
+            'sinopsis' => filled($request->sinopsis) ? trim($request->sinopsis) : null,
+            'titulo' => $request->titulo,
+            'contenido' => $request->contenido,
+            'slug' => $this->uniqueSlug($request->titulo),
             'fecha_publicacion' => $request->fecha_publicacion,
-            'estado'            => $estado,
-            'user_id'           => auth()->id(),
-            'orden'             => $request->orden ?? 0,
-            'permiso_lectura'   => $request->permiso_lectura ?? 'publico',
-            'count_feedback'    => 0,
-            'count_read'        => 0,
+            'estado' => $estado,
+            'user_id' => auth()->id(),
+            'orden' => $request->orden ?? 0,
+            'permiso_lectura' => $request->permiso_lectura ?? 'publico',
+            'count_feedback' => 0,
+            'count_read' => 0,
         ]);
 
         return redirect()->route('admin.narraciones.index')
@@ -753,7 +807,7 @@ class NarracionController extends Controller
         $slug = $base;
 
         for ($i = 2; Narracion::where('slug', $slug)->exists(); $i++) {
-            $slug = $base . '-' . $i;
+            $slug = $base.'-'.$i;
         }
 
         return $slug;
@@ -763,6 +817,7 @@ class NarracionController extends Controller
     {
         $narracion = Narracion::where('slug', $slug)->firstOrFail();
         $this->autorizarEdicion($narracion);
+
         return view('admin.narraciones.edit-literario', ['narracion' => $narracion, 'candidatas' => SerieOrden::candidatas($narracion)]);
     }
 
@@ -772,14 +827,14 @@ class NarracionController extends Controller
         $this->autorizarEdicion($narracion);
 
         $request->validate([
-            'titulo'            => 'required|string|max:255',
-            'contenido'         => 'required',
+            'titulo' => 'required|string|max:255',
+            'contenido' => 'required',
             'fecha_publicacion' => 'required|date',
-            'estado'            => 'required|in:borrador,publicado,promocion',
-            'orden'             => 'nullable|integer|in:0,1000',
-            'after_id'          => ['nullable', 'integer', 'exists:narracions,id', Rule::unique('narracions', 'after_id')->ignore($narracion->id)],
-            'sinopsis'          => 'nullable|string|max:1500',
-            'permiso_lectura'   => 'nullable|in:publico,seguidores,privado',
+            'estado' => 'required|in:borrador,publicado,promocion',
+            'orden' => 'nullable|integer|in:0,1000',
+            'after_id' => ['nullable', 'integer', 'exists:narracions,id', Rule::unique('narracions', 'after_id')->ignore($narracion->id)],
+            'sinopsis' => 'nullable|string|max:1500',
+            'permiso_lectura' => 'nullable|in:publico,seguidores,privado',
         ], ['after_id.unique' => 'Esa narración ya tiene un capítulo siguiente.']);
 
         if ($request->filled('after_id') && in_array((int) $request->after_id, SerieOrden::descendientes($narracion), true)) {
@@ -793,15 +848,15 @@ class NarracionController extends Controller
         }
 
         $narracion->update([
-            'after_id'          => $request->after_id ?: null,
-            'pide_valoracion'   => $request->boolean('pide_valoracion'),
-            'sinopsis'          => filled($request->sinopsis) ? trim($request->sinopsis) : null,
-            'titulo'            => $request->titulo,
-            'contenido'         => $request->contenido,
+            'after_id' => $request->after_id ?: null,
+            'pide_valoracion' => $request->boolean('pide_valoracion'),
+            'sinopsis' => filled($request->sinopsis) ? trim($request->sinopsis) : null,
+            'titulo' => $request->titulo,
+            'contenido' => $request->contenido,
             'fecha_publicacion' => $request->fecha_publicacion,
-            'estado'            => $estado,
-            'orden'             => $request->orden ?? $narracion->orden,
-            'permiso_lectura'   => $request->permiso_lectura ?? $narracion->permiso_lectura,
+            'estado' => $estado,
+            'orden' => $request->orden ?? $narracion->orden,
+            'permiso_lectura' => $request->permiso_lectura ?? $narracion->permiso_lectura,
         ]);
 
         return redirect()->route('admin.narraciones.index')
@@ -814,7 +869,7 @@ class NarracionController extends Controller
         $this->autorizarEdicion($narracion);
 
         $confirmation = $request->input('confirmar_eliminacion');
-        if ($confirmation !== 'ELIMINAR_' . $narracion->slug) {
+        if ($confirmation !== 'ELIMINAR_'.$narracion->slug) {
             return redirect()->route('admin.narraciones.index')
                 ->with('error', 'Debes confirmar la eliminación escribiendo el código correcto.');
         }
@@ -842,12 +897,12 @@ class NarracionController extends Controller
     public function bulkAction(Request $request)
     {
         $request->validate([
-            'ids'    => 'required|array|min:1',
-            'ids.*'  => 'integer',
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer',
             'action' => 'required|in:estado:publicado,estado:promocion,estado:borrador,destacada:1000,destacada:0,permiso:publico,permiso:seguidores,delete',
         ]);
 
-        $user  = auth()->user();
+        $user = auth()->user();
         $query = Narracion::whereIn('id', $request->ids);
         if ($user->isEditor()) {
             $query->where('user_id', $user->id);
@@ -889,8 +944,8 @@ class NarracionController extends Controller
         $narracion->save();
 
         return response()->json([
-            'success'   => true,
-            'message'   => 'Guardado automáticamente',
+            'success' => true,
+            'message' => 'Guardado automáticamente',
             'timestamp' => now()->format('H:i:s'),
         ]);
     }
@@ -902,15 +957,15 @@ class NarracionController extends Controller
         ]);
 
         try {
-            $file     = $request->file('image');
-            $filename = time() . '_' . $file->hashName();
-            $path     = $file->storeAs('narraciones/images', $filename, 'public');
+            $file = $request->file('image');
+            $filename = time().'_'.$file->hashName();
+            $path = $file->storeAs('narraciones/images', $filename, 'public');
 
             return response()->json([
-                'success'  => true,
-                'url'      => asset('storage/' . $path),
+                'success' => true,
+                'url' => asset('storage/'.$path),
                 'filename' => $filename,
-                'alt'      => '',
+                'alt' => '',
             ]);
         } catch (\Exception $e) {
             return response()->json([

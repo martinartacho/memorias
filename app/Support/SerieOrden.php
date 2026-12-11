@@ -72,6 +72,44 @@ class SerieOrden
             ->get(['id', 'titulo', 'after_id']);
     }
 
+    /**
+     * Capítulos en promoción que los visitantes todavía no deben ver: de cada serie solo se enseñan los
+     * próximos `$max` (por orden de capítulo); el resto se puede subir ya y se descubre cuando le toque.
+     * Las narraciones sueltas no cuentan.
+     *
+     * @return array<int, int> ids ocultos
+     */
+    public static function ocultasPorAvance(?int $max = null): array
+    {
+        $max ??= (int) config('series.avance_visibles', 2);
+        $todas = Narracion::query()->get(['id', 'after_id', 'estado'])->keyBy('id');
+        $conSiguiente = $todas->pluck('after_id')->filter()->flip();
+        $ocultas = [];
+        $hijos = $todas->filter(fn ($x) => $x->after_id !== null)->groupBy('after_id');
+
+        foreach ($todas as $n) {
+            $esRaiz = ! $n->after_id || ! $todas->has($n->after_id);
+            if (! $esRaiz || (! $n->after_id && ! $conSiguiente->has($n->id))) {
+                continue;
+            }
+
+            $vistos = [];
+            $cuenta = 0;
+
+            for ($actual = $n; $actual && ! isset($vistos[$actual->id]); $actual = $hijos->get($actual->id)?->first()) {
+                $vistos[$actual->id] = true;
+                if ($actual->estado !== 'promocion') {
+                    continue;
+                }
+                if (++$cuenta > $max) {
+                    $ocultas[] = $actual->id;
+                }
+            }
+        }
+
+        return $ocultas;
+    }
+
     /** Capítulo número N de la serie (1 si es el primero o va suelto). */
     public static function numeroDeCapitulo(Narracion $narracion): int
     {
