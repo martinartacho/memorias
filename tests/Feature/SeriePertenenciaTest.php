@@ -321,17 +321,25 @@ class SeriePertenenciaTest extends TestCase
 
         $this->assertStringContainsString('Siguiente capítulo', $fin);
         $this->assertStringContainsString('LINAJE — La partida', $fin);
+        $this->assertStringContainsString(route('suscripcion.form'), $fin);
         $this->assertStringNotContainsString('El regreso', $fin);
         $this->assertStringContainsString(now()->addDays(3)->translatedFormat('j \d\e F'), $fin);
         $this->assertStringContainsString('fin.xhtml', $zip->getFromName('OEBPS/content.opf'));
     }
 
-    public function test_sin_capitulos_pendientes_no_hay_pagina_final(): void
+    public function test_la_ultima_pagina_siempre_lleva_los_enlaces_a_la_serie_y_a_la_suscripcion(): void
     {
         $uno = $this->serieParaLibro();
 
         $zip = $this->abrirEpub($this->actingAs($this->admin)->get(route('narraciones.serie.epub', $uno->slug))->assertOk());
+        $fin = $zip->getFromName('OEBPS/text/fin.xhtml');
 
-        $this->assertFalse($zip->getFromName('OEBPS/text/fin.xhtml'));
+        $this->assertStringNotContainsString('Siguiente capítulo', $fin);
+        $this->assertStringContainsString(route('narraciones.serie', $uno->slug), $fin);
+        $this->assertStringContainsString(route('suscripcion.form'), $fin);
+        $this->assertStringContainsString('fin.xhtml', $zip->getFromName('OEBPS/content.opf'));
+
+        $doc = new \DOMDocument;
+        $this->assertTrue($doc->loadXML($fin));
     }
 }
