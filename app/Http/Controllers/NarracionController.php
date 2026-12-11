@@ -460,7 +460,10 @@ class NarracionController extends Controller
             'fecha' => $siguiente->fecha_publicacion->translatedFormat('j \d\e F'),
         ] : null;
 
-        $ruta = (new EpubSerie)->generar($presentacion['tituloSerie'], $capitulos->first()->serie?->sinopsis ?: $capitulos->first()->sinopsis, $capitulos, $autor, __('site.name'), $email, url('/'), $proximo);
+        $ruta = (new EpubSerie)->generar($presentacion['tituloSerie'], $capitulos->first()->serie?->sinopsis ?: $capitulos->first()->sinopsis, $capitulos, $autor, __('site.name'), $email, url('/'), $proximo, [
+            'serie' => route('narraciones.serie', $narracion->slug),
+            'suscripcion' => route('suscripcion.form'),
+        ]);
 
         return response()->download($ruta, Str::slug($presentacion['tituloSerie']).'.epub', ['Content-Type' => 'application/epub+zip'])
             ->deleteFileAfterSend(true);
