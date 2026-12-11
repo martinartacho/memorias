@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\NarracionPublicada;
 use App\Models\Narracion;
 use App\Models\Serie;
 use App\Models\Subscriber;
@@ -285,5 +286,24 @@ class SeriePertenenciaTest extends TestCase
         } finally {
             @unlink($archivo);
         }
+    }
+
+    public function test_el_correo_de_un_capitulo_nuevo_ofrece_el_libro_de_la_serie(): void
+    {
+        $serie = Serie::create(['titulo' => 'Retratos', 'ordenada' => false]);
+        $this->narracion('Retrato uno', ['serie_id' => $serie->id]);
+        $nuevo = $this->narracion('Retrato dos', ['serie_id' => $serie->id]);
+
+        $html = (new NarracionPublicada($nuevo))->render();
+
+        $this->assertStringContainsString('serie «Retratos»', $html);
+        $this->assertStringContainsString(route('narraciones.serie.epub', $nuevo->slug), $html);
+    }
+
+    public function test_el_correo_de_una_narracion_suelta_no_menciona_el_libro(): void
+    {
+        $suelta = $this->narracion('Suelta');
+
+        $this->assertStringNotContainsString('EPUB', (new NarracionPublicada($suelta))->render());
     }
 }

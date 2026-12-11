@@ -42,6 +42,14 @@
         Leer narración →
       </a>
 
+      @if($serie)
+        <p style="font-size:0.85rem; line-height:1.7; color:#3c3830; margin:1.5rem 0 0;">
+          Forma parte de la serie «{{ $serie->titulo }}».
+          ¿Quieres el libro actualizado con este capítulo?
+          <a href="{{ $enlaceLibro }}" style="color:#1a1a1a;">Descárgalo aquí (EPUB)</a>.
+        </p>
+      @endif
+
     </div>
 
     {{-- Separador --}}

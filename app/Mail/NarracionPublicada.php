@@ -18,14 +18,21 @@ class NarracionPublicada extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Nueva narración: «' . $this->narracion->titulo . '»',
+            subject: 'Nueva narración: «'.$this->narracion->titulo.'»',
         );
     }
 
     public function content(): Content
     {
+        $serie = $this->narracion->serie;
+        $esSerie = $serie && $serie->narraciones()->where('estado', 'publicado')->count() > 1;
+
         return new Content(
             view: 'emails.narracion-publicada',
+            with: [
+                'serie' => $esSerie ? $serie : null,
+                'enlaceLibro' => $esSerie ? route('narraciones.serie.epub', $this->narracion->slug) : null,
+            ],
         );
     }
 }
