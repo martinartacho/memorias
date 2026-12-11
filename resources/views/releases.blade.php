@@ -59,7 +59,7 @@
             <i class="bi bi-book"></i> &nbsp;Descarga la serie como libro (EPUB)
           </div>
           <p style="font-family:var(--body); color:var(--ink-soft); font-size:0.9rem; line-height:1.75;">
-            En cada serie hay un enlace para descargarla como libro electrónico y leerla en el móvil, la tableta o un lector. Es para suscriptores. La última página del libro avisa de cuál es el siguiente capítulo y cuándo sale. Si ya te lo habías descargado, vuelve a bajarlo para tener los capítulos nuevos.
+            En cada serie hay un enlace para descargarla como libro electrónico y leerla en el móvil, la tableta o un lector. Es para suscriptores. La última página del libro avisa de cuál es el siguiente capítulo y cuándo sale. Además, siempre incluye dos enlaces: uno para mirar si hay capítulos nuevos y otro para suscribirte y recibir el aviso por correo. Si ya te lo habías descargado, vuelve a bajarlo para tener los capítulos nuevos.
           </p>
         </div>
 
