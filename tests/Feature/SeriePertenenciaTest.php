@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Narracion;
 use App\Models\Serie;
+use App\Models\Subscriber;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -187,5 +188,102 @@ class SeriePertenenciaTest extends TestCase
 
         $this->actingAs($this->admin)->get(route('admin.narraciones.index', ['estado' => 'publicado']))
             ->assertOk()->assertDontSee('Serie · Retratos');
+    }
+
+    private function serieParaLibro(): Narracion
+    {
+        $serie = Serie::create(['titulo' => 'Retratos', 'sinopsis' => 'Gente del pueblo', 'ordenada' => false]);
+        $uno = $this->narracion('Retrato uno', [
+            'serie_id' => $serie->id,
+            'fecha_publicacion' => now()->subDays(5),
+            'contenido' => '<p>Hola &nbsp; mundo<br>fin</p><script>alert(1)</script><img src="https://ejemplo.test/x.png">',
+        ]);
+        $this->narracion('Retrato dos', ['serie_id' => $serie->id]);
+
+        return $uno;
+    }
+
+    private function abrirEpub($respuesta): \ZipArchive
+    {
+        $archivo = tempnam(sys_get_temp_dir(), 'ept');
+        file_put_contents($archivo, $respuesta->baseResponse->getFile()->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($archivo));
+
+        return $zip;
+    }
+
+    public function test_el_admin_descarga_la_serie_como_epub_valido(): void
+    {
+        $uno = $this->serieParaLibro();
+
+        $respuesta = $this->actingAs($this->admin)->get(route('narraciones.serie.epub', $uno->slug))->assertOk();
+        $this->assertSame('application/epub+zip', $respuesta->headers->get('Content-Type'));
+        $this->assertStringContainsString('retratos.epub', $respuesta->headers->get('Content-Disposition'));
+
+        $zip = $this->abrirEpub($respuesta);
+        $this->assertSame('mimetype', $zip->getNameIndex(0));
+        $this->assertSame('application/epub+zip', $zip->getFromName('mimetype'));
+        $this->assertStringContainsString('Retrato uno', $zip->getFromName('OEBPS/text/cap1.xhtml'));
+        $this->assertStringContainsString('Retrato dos', $zip->getFromName('OEBPS/text/cap2.xhtml'));
+        $this->assertStringContainsString($this->admin->email, $zip->getFromName('OEBPS/text/portada.xhtml'));
+        $this->assertStringContainsString('Gente del pueblo', $zip->getFromName('OEBPS/text/portada.xhtml'));
+
+        foreach (['OEBPS/content.opf', 'OEBPS/nav.xhtml', 'OEBPS/toc.ncx', 'OEBPS/text/portada.xhtml', 'OEBPS/text/cap1.xhtml', 'OEBPS/text/cap2.xhtml', 'META-INF/container.xml'] as $parte) {
+            $doc = new \DOMDocument;
+            $this->assertTrue($doc->loadXML($zip->getFromName($parte)), "XML mal formado: $parte");
+        }
+
+        $cap1 = $zip->getFromName('OEBPS/text/cap1.xhtml');
+        $this->assertStringNotContainsString('<script', $cap1);
+        $this->assertStringNotContainsString('ejemplo.test', $cap1);
+        $this->assertStringContainsString('Hola', $cap1);
+        $this->assertStringContainsString('<br/>', $cap1);
+    }
+
+    public function test_un_suscriptor_puede_descargar_y_un_visitante_va_a_suscribirse(): void
+    {
+        $uno = $this->serieParaLibro();
+
+        $this->get(route('narraciones.serie.epub', $uno->slug))->assertRedirect(route('suscripcion.form', ['slug' => $uno->slug]));
+
+        $sub = Subscriber::create(['email' => 'lector@example.com', 'token' => 'tok123', 'verified_at' => now()]);
+        $respuesta = $this->withCookie('subscriber_token', $sub->token)->get(route('narraciones.serie.epub', $uno->slug))->assertOk();
+        $this->assertStringContainsString('lector@example.com', $this->abrirEpub($respuesta)->getFromName('OEBPS/text/portada.xhtml'));
+    }
+
+    public function test_una_narracion_suelta_no_tiene_epub_y_los_borradores_no_salen(): void
+    {
+        $suelta = $this->narracion('Suelta');
+        $this->actingAs($this->admin)->get(route('narraciones.serie.epub', $suelta->slug))->assertNotFound();
+
+        $uno = $this->serieParaLibro();
+        $this->narracion('Borrador del libro', ['serie_id' => $uno->serie_id, 'estado' => 'borrador']);
+        $zip = $this->abrirEpub($this->actingAs($this->admin)->get(route('narraciones.serie.epub', $uno->slug))->assertOk());
+        $this->assertFalse($zip->getFromName('OEBPS/text/cap3.xhtml'));
+    }
+
+    public function test_las_imagenes_subidas_desde_el_editor_van_dentro_del_libro(): void
+    {
+        $dir = storage_path('app/public/narraciones/images');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        $archivo = $dir.'/prueba-epub.png';
+        file_put_contents($archivo, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='));
+
+        try {
+            $serie = Serie::create(['titulo' => 'Fotos', 'ordenada' => false]);
+            $uno = $this->narracion('Con foto', ['serie_id' => $serie->id, 'contenido' => '<p>Mira</p><img src="http://hartacho.test/storage/narraciones/images/prueba-epub.png">']);
+            $this->narracion('Sin foto', ['serie_id' => $serie->id]);
+
+            $zip = $this->abrirEpub($this->actingAs($this->admin)->get(route('narraciones.serie.epub', $uno->slug))->assertOk());
+
+            $this->assertStringContainsString('../images/img1.png', $zip->getFromName('OEBPS/text/cap1.xhtml'));
+            $this->assertNotFalse($zip->getFromName('OEBPS/images/img1.png'));
+            $this->assertStringContainsString('images/img1.png', $zip->getFromName('OEBPS/content.opf'));
+        } finally {
+            @unlink($archivo);
+        }
     }
 }

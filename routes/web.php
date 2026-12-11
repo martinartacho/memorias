@@ -15,6 +15,7 @@ Route::get('/narraciones', [NarracionController::class, 'index'])->name('narraci
 Route::get('/narracion/{slug}', [NarracionController::class, 'show'])->name('narraciones.show');
 Route::get('/series', [NarracionController::class, 'series'])->name('series.index');
 Route::get('/serie/{slug}', [NarracionController::class, 'serie'])->name('narraciones.serie');
+Route::get('/serie/{slug}/epub', [NarracionController::class, 'downloadSerieEpub'])->name('narraciones.serie.epub');
 Route::get('/narracion/{slug}/descargar', [NarracionController::class, 'downloadPdf'])->name('narraciones.pdf');
 Route::post('/narracion/{slug}/reaccion', [NarracionController::class, 'react'])->name('narraciones.react');
 Route::post('/narracion/{slug}/comentario', [NarracionController::class, 'comment'])->name('narraciones.comment');

@@ -9,6 +9,7 @@ use App\Models\NarracionReaction;
 use App\Models\Serie;
 use App\Models\Subscriber;
 use App\Models\User;
+use App\Support\EpubSerie;
 use App\Support\SerieOrden;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -427,6 +428,36 @@ class NarracionController extends Controller
     // ─────────────────────────────────────────────────────────────────────────
     // Descarga PDF
     // ─────────────────────────────────────────────────────────────────────────
+
+    /** Descarga de una serie completa como libro EPUB (solo suscriptores y admin, como el PDF). */
+    public function downloadSerieEpub(Request $request, string $slug)
+    {
+        $esAdmin = $this->esAdmin();
+        $narracion = Narracion::publicado()
+            ->where('fecha_publicacion', '<=', now()->toDateString())
+            ->where('slug', $slug)
+            ->firstOrFail();
+
+        if (! $esAdmin && ! $this->esSubscritorVerificado($request)) {
+            return redirect()->route('suscripcion.form', ['slug' => $slug]);
+        }
+
+        $capitulos = $this->capitulosDeSerie($narracion, $esAdmin);
+        if ($capitulos->count() < 2) {
+            abort(404);
+        }
+
+        $email = $esAdmin
+            ? auth()->user()->email
+            : (Subscriber::where('token', $request->cookie('subscriber_token'))->value('email') ?? 'suscriptor');
+        $presentacion = $this->presentacionDeSerie($capitulos->first());
+        $autor = $capitulos->first()->user?->name ?: __('site.name');
+
+        $ruta = (new EpubSerie)->generar($presentacion['tituloSerie'], $capitulos->first()->serie?->sinopsis ?: $capitulos->first()->sinopsis, $capitulos, $autor, __('site.name'), $email);
+
+        return response()->download($ruta, Str::slug($presentacion['tituloSerie']).'.epub', ['Content-Type' => 'application/epub+zip'])
+            ->deleteFileAfterSend(true);
+    }
 
     public function downloadPdf(Request $request, string $slug)
     {
