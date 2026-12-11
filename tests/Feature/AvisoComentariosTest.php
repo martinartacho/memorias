@@ -124,4 +124,20 @@ class AvisoComentariosTest extends TestCase
         $this->assertStringContainsString(route('narraciones.show', $n->slug).'#comentarios', $html);
         $this->assertSame('Nuevo comentario en «La fuente»', (new ComentarioNuevo($comentario))->envelope()->subject);
     }
+
+    public function test_los_comentarios_publicos_no_muestran_ninguna_parte_del_correo(): void
+    {
+        Mail::fake();
+        $admin = User::factory()->create(['role' => 'admin', 'email' => 'admin@example.com']);
+        $n = $this->narracion($admin);
+        $s = $this->suscriptor('secreto.nombre@example.com');
+
+        $this->comentar($n, $s);
+
+        $this->get(route('narraciones.show', $n->slug))->assertOk()
+            ->assertSee('Qué recuerdos, gracias')
+            ->assertSee('Lector '.$s->id)
+            ->assertDontSee('secreto.nombre')
+            ->assertDontSee('example.com');
+    }
 }

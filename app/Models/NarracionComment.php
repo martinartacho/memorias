@@ -23,11 +23,11 @@ class NarracionComment extends Model
     }
 
     /**
-     * Alias público del suscriptor: muestra la parte antes del @
-     * Ejemplo: "pepemartin" de "pepemartin@gmail.com"
+     * Nombre público del suscriptor en los comentarios: anónimo, nunca parte de su correo.
+     * Ejemplo: "Lector 7"
      */
     public function getAliasAttribute(): string
     {
-        return explode('@', $this->subscriber->email ?? 'lector')[0];
+        return 'Lector '.$this->subscriber_id;
     }
 }
