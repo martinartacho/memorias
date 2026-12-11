@@ -1,0 +1,17 @@
+@extends('layouts.literario')
+
+@section('title', 'Series · ' . __('site.name'))
+
+@section('content')
+<main class="container">
+
+  @forelse($seriesCards as $serieCard)
+    @include('narraciones._serie-tarjeta', ['serie' => $serieCard, 'etiqueta' => 'Serie'])
+  @empty
+    <p style="margin:3rem 0; text-align:center; font-family:var(--serif); font-style:italic; color:var(--ink-muted);">
+      Todavía no hay series publicadas.
+    </p>
+  @endforelse
+
+</main>
+@endsection

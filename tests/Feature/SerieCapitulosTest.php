@@ -49,9 +49,9 @@ class SerieCapitulosTest extends TestCase
 
         $this->assertSame(['Cap uno', 'Cap dos', 'Suelta'], $orden);
         // El listado público va de más reciente a más antiguo: la serie baja entera, capítulo 1 antes que el 2
-        $this->get('/narraciones')->assertOk()->assertViewHas(
+        $this->get('/narraciones?q=Cap')->assertOk()->assertViewHas(
             'narraciones',
-            fn ($p) => $p->pluck('titulo')->all() === ['Suelta', 'Cap uno', 'Cap dos'],
+            fn ($p) => $p->pluck('titulo')->all() === ['Cap uno', 'Cap dos'],
         );
     }
 
@@ -334,7 +334,7 @@ class SerieCapitulosTest extends TestCase
         $caps = $this->serieConAvances('Aura');
         config(['series.avance_visibles' => 2]);
 
-        $titulos = $this->get('/narraciones')->assertOk()->viewData('narraciones')->pluck('titulo')->all();
+        $titulos = $this->get('/narraciones?q=Aura')->assertOk()->viewData('narraciones')->pluck('titulo')->all();
 
         $this->assertContains('Aura capitulo 3', $titulos);
         $this->assertContains('Aura capitulo 4', $titulos);
@@ -359,7 +359,7 @@ class SerieCapitulosTest extends TestCase
         config(['series.avance_visibles' => 2]);
         $admin = User::factory()->create(['role' => 'admin']);
 
-        $titulos = $this->actingAs($admin)->get('/narraciones')->assertOk()->viewData('narraciones')->pluck('titulo')->all();
+        $titulos = $this->actingAs($admin)->get('/narraciones?q=Aura')->assertOk()->viewData('narraciones')->pluck('titulo')->all();
 
         $this->assertContains('Aura capitulo 6', $titulos);
         $this->actingAs($admin)->get('/narracion/'.$caps[6]->slug)->assertOk();
@@ -374,13 +374,13 @@ class SerieCapitulosTest extends TestCase
         $this->narracion('Suelta tres', ['estado' => 'promocion', 'fecha_publicacion' => now()->addDays(22)]);
         config(['series.avance_visibles' => 1]);
 
-        $titulos = $this->get('/narraciones')->assertOk()->viewData('narraciones')->pluck('titulo')->all();
+        $titulos = $this->get('/narraciones?q=capitulo')->assertOk()->viewData('narraciones')->pluck('titulo')->all();
 
         $this->assertContains('Aura capitulo 3', $titulos);
         $this->assertContains('Borea capitulo 3', $titulos);
         $this->assertNotContains('Aura capitulo 4', $titulos);
         $this->assertNotContains('Borea capitulo 4', $titulos);
-        $this->assertContains('Suelta tres', $titulos);
+        $this->assertContains('Suelta tres', $this->get('/narraciones')->viewData('narraciones')->pluck('titulo')->all());
     }
 
     public function test_el_listado_presenta_una_tarjeta_por_cada_serie(): void
@@ -403,5 +403,35 @@ class SerieCapitulosTest extends TestCase
         $html = $this->get('/narraciones')->assertOk()->getContent();
 
         $this->assertSame(2, substr_count($html, 'Próximamente ·'));
+    }
+
+    public function test_el_listado_general_no_repite_los_capitulos_de_las_series(): void
+    {
+        $this->serieConAvances('Aura', 3);
+        $this->narracion('Relato suelto');
+
+        $titulos = $this->get('/narraciones')->assertOk()->viewData('narraciones')->pluck('titulo')->all();
+
+        $this->assertContains('Relato suelto', $titulos);
+        $this->assertNotContains('Aura capitulo 1', $titulos);
+        $this->assertNotContains('Aura capitulo 2', $titulos);
+    }
+
+    public function test_al_buscar_si_salen_los_capitulos(): void
+    {
+        $this->serieConAvances('Aura', 3);
+
+        $titulos = $this->get('/narraciones?q=Aura')->assertOk()->viewData('narraciones')->pluck('titulo')->all();
+
+        $this->assertContains('Aura capitulo 1', $titulos);
+    }
+
+    public function test_la_pagina_de_series_presenta_todas_las_series(): void
+    {
+        $this->serieConAvances('Aura', 3);
+        $this->serieConAvances('Borea', 3);
+
+        $this->get('/series')->assertOk()->assertSee('Aura capitulo 1')->assertSee('Borea capitulo 1');
+        $this->get('/narraciones')->assertOk()->assertSee('href="'.route('series.index').'"', false);
     }
 }

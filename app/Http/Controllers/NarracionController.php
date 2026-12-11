@@ -152,6 +152,17 @@ class NarracionController extends Controller
                 ->first();
         }
 
+        // Capítulos 1 de series con más de un capítulo: llevan el enlace «Ver toda la serie»
+        $primerosDeSerie = Narracion::whereNotNull('after_id')->pluck('after_id')->all();
+
+        // Cada serie con capítulos publicados se presenta con su propia tarjeta (la del destacado, primero)
+        // y sus capítulos no se repiten en el listado general (salvo al buscar)
+        $seriesCards = $q === '' ? $this->tarjetasDeSeries($request, $featured, $esAdmin, $esSubscriptor, $primerosDeSerie) : collect();
+        $featuredEsSerie = $featured && $seriesCards->contains(fn ($c) => $c['primero']->id === $featured->id);
+        if ($seriesCards->isNotEmpty()) {
+            $query->whereNotIn('id', $seriesCards->flatMap(fn ($c) => $this->idsDeCadena($c['primero']))->all());
+        }
+
         if (Narracion::whereNotNull('after_id')->exists()) {
             $todas = SerieOrden::agrupar($query->get());
             $pagina = max(1, (int) $request->input('page', 1));
@@ -176,15 +187,30 @@ class NarracionController extends Controller
                 ->pluck('titulo');
         }
 
-        // Capítulos 1 de series con más de un capítulo: llevan el enlace «Ver toda la serie»
-        $primerosDeSerie = Narracion::whereNotNull('after_id')->pluck('after_id')->all();
-
-        // Cada serie con capítulos publicados se presenta con su propia tarjeta (la del destacado, primero)
-        $seriesCards = $q === '' ? $this->tarjetasDeSeries($request, $featured, $esAdmin, $esSubscriptor, $primerosDeSerie) : collect();
-        $featuredEsSerie = $featured && $seriesCards->contains(fn ($c) => $c['primero']->id === $featured->id);
-
         return view('narraciones.index-literario',
             compact('narraciones', 'featured', 'seriesCards', 'featuredEsSerie', 'esSubscriptor', 'esAdmin', 'ocultas', 'q', 'orden', 'primerosDeSerie'));
+    }
+
+    /** Ids de todos los capítulos de la serie (visibles o no), desde el primero. */
+    private function idsDeCadena(Narracion $raiz): array
+    {
+        $ids = [];
+        for ($actual = $raiz; $actual && ! in_array($actual->id, $ids, true); $actual = Narracion::where('after_id', $actual->id)->first()) {
+            $ids[] = $actual->id;
+        }
+
+        return $ids;
+    }
+
+    /** Página con todas las series. */
+    public function series(Request $request)
+    {
+        $esAdmin = $this->esAdmin();
+        $esSubscriptor = $this->esSubscritorVerificado($request);
+        $primerosDeSerie = Narracion::whereNotNull('after_id')->pluck('after_id')->all();
+        $seriesCards = $this->tarjetasDeSeries($request, null, $esAdmin, $esSubscriptor, $primerosDeSerie);
+
+        return view('narraciones.series-literario', compact('seriesCards'));
     }
 
     /** Una tarjeta por serie (con más de un capítulo ya publicado), la del destacado primero y luego por fecha. */
