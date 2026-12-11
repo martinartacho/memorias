@@ -480,6 +480,7 @@
 
   {{-- Accesos rápidos --}}
   <div style="margin-top:2.5rem; text-align:center; border-top:1px solid #d6cfc4; padding-top:1.5rem; display:flex; justify-content:center; gap:2rem; flex-wrap:wrap;">
+    <a href="{{ route('admin.series.index') }}" class="read-more" style="font-size:0.6rem;">Series</a>
     <a href="{{ route('admin.lineas.index') }}" class="read-more" style="font-size:0.6rem;">Líneas argumentales</a>
     <a href="{{ route('admin.dictar') }}" class="read-more" style="font-size:0.6rem;"><i class="bi bi-mic"></i> Dictar</a>
     <a href="{{ route('dashboard') }}" class="read-more" style="font-size:0.6rem;">← Dashboard</a>

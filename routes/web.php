@@ -85,6 +85,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::post('/narraciones/autosave', [NarracionController::class, 'autosave'])->name('narraciones.autosave');
     Route::post('/narraciones/upload-image', [NarracionController::class, 'uploadImage'])->name('narraciones.uploadImage');
 
+    // Series
+    Route::get('/series', [App\Http\Controllers\SerieController::class, 'index'])->name('series.index');
+    Route::put('/series/{serie}', [App\Http\Controllers\SerieController::class, 'update'])->name('series.update');
+    Route::delete('/series/{serie}', [App\Http\Controllers\SerieController::class, 'destroy'])->name('series.destroy');
+
     // Usuarios (solo admin)
     Route::get('/users', [App\Http\Controllers\UserController::class, 'index'])->name('users.index');
     Route::patch('/users/{user}/role', [App\Http\Controllers\UserController::class, 'updateRole'])->name('users.role');

@@ -6,6 +6,7 @@ use App\Mail\ComentarioNuevo;
 use App\Models\Narracion;
 use App\Models\NarracionComment;
 use App\Models\NarracionReaction;
+use App\Models\Serie;
 use App\Models\Subscriber;
 use App\Models\User;
 use App\Support\SerieOrden;
@@ -60,8 +61,11 @@ class NarracionController extends Controller
         $visibles = fn () => Narracion::visible()
             ->when(! $esAdmin, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'));
 
-        $anterior = $narracion->after_id ? $visibles()->find($narracion->after_id) : null;
-        $siguiente = $visibles()->where('after_id', $narracion->id)->first();
+        $serie = $narracion->serie_id ? $narracion->serie : null;
+        $conOrden = $serie === null || $serie->ordenada;
+
+        $anterior = $conOrden && $narracion->after_id ? $visibles()->find($narracion->after_id) : null;
+        $siguiente = $conOrden ? $visibles()->where('after_id', $narracion->id)->first() : null;
         if ($siguiente && ! $esAdmin && in_array($siguiente->id, SerieOrden::ocultasPorAvance(), true)) {
             $siguiente = null;
         }
@@ -69,6 +73,7 @@ class NarracionController extends Controller
         return [
             'anterior' => $anterior,
             'siguiente' => $siguiente,
+            'enSerie' => $serie !== null && Narracion::where('serie_id', $serie->id)->count() > 1,
             'capitulo' => ($anterior || $siguiente) ? SerieOrden::numeroDeCapitulo($narracion) : null,
             'miVoto' => NarracionReaction::where('narracion_id', $narracion->id)
                 ->where('identifier', $this->identificadorVotante($request))
@@ -152,18 +157,19 @@ class NarracionController extends Controller
                 ->first();
         }
 
-        // Capítulos 1 de series con más de un capítulo: llevan el enlace «Ver toda la serie»
-        $primerosDeSerie = Narracion::whereNotNull('after_id')->pluck('after_id')->all();
+        // Primer capítulo de cada serie con más de un capítulo: lleva el enlace «Ver toda la serie»
+        $primerosDeSerie = SerieOrden::cadenas()->filter(fn ($c) => $c['capitulos']->count() > 1)
+            ->map(fn ($c) => $c['capitulos']->first()->id)->values()->all();
 
         // Cada serie con capítulos publicados se presenta con su propia tarjeta (la del destacado, primero)
         // y sus capítulos no se repiten en el listado general (salvo al buscar)
         $seriesCards = $q === '' ? $this->tarjetasDeSeries($request, $featured, $esAdmin, $esSubscriptor, $primerosDeSerie) : collect();
-        $featuredEsSerie = $featured && $seriesCards->contains(fn ($c) => $c['primero']->id === $featured->id);
+        $featuredEsSerie = $featured && $featured->serie_id && $seriesCards->contains(fn ($c) => $c['serie_id'] === $featured->serie_id);
         if ($seriesCards->isNotEmpty()) {
-            $query->whereNotIn('id', $seriesCards->flatMap(fn ($c) => $this->idsDeCadena($c['primero']))->all());
+            $query->whereNotIn('id', $seriesCards->flatMap(fn ($c) => $c['ids'])->all());
         }
 
-        if (Narracion::whereNotNull('after_id')->exists()) {
+        if (Narracion::whereNotNull('serie_id')->exists()) {
             $todas = SerieOrden::agrupar($query->get());
             $pagina = max(1, (int) $request->input('page', 1));
             $narraciones = new LengthAwarePaginator(
@@ -191,107 +197,61 @@ class NarracionController extends Controller
             compact('narraciones', 'featured', 'seriesCards', 'featuredEsSerie', 'esSubscriptor', 'esAdmin', 'ocultas', 'q', 'orden', 'primerosDeSerie'));
     }
 
-    /** Ids de todos los capítulos de la serie (visibles o no), desde el primero. */
-    private function idsDeCadena(Narracion $raiz): array
-    {
-        $ids = [];
-        for ($actual = $raiz; $actual && ! in_array($actual->id, $ids, true); $actual = Narracion::where('after_id', $actual->id)->first()) {
-            $ids[] = $actual->id;
-        }
-
-        return $ids;
-    }
-
     /** Página con todas las series. */
     public function series(Request $request)
     {
         $esAdmin = $this->esAdmin();
         $esSubscriptor = $this->esSubscritorVerificado($request);
-        $primerosDeSerie = Narracion::whereNotNull('after_id')->pluck('after_id')->all();
-        $seriesCards = $this->tarjetasDeSeries($request, null, $esAdmin, $esSubscriptor, $primerosDeSerie);
+        $seriesCards = $this->tarjetasDeSeries($request, null, $esAdmin, $esSubscriptor);
 
         return view('narraciones.series-literario', compact('seriesCards'));
     }
 
     /** Una tarjeta por serie (con más de un capítulo ya publicado), la del destacado primero y luego por fecha. */
-    private function tarjetasDeSeries(Request $request, ?Narracion $featured, bool $esAdmin, bool $esSubscriptor, array $primerosDeSerie): Collection
+    private function tarjetasDeSeries(Request $request, ?Narracion $featured, bool $esAdmin, bool $esSubscriptor): Collection
     {
-        $hoy = now()->toDateString();
         $ocultasAvance = $esAdmin ? [] : SerieOrden::ocultasPorAvance();
 
-        $raices = Narracion::publicado()
-            ->where('fecha_publicacion', '<=', $hoy)
-            ->whereNull('after_id')
-            ->whereIn('id', $primerosDeSerie)
-            ->when(! $esAdmin && $esSubscriptor, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'))
-            ->when(! $esAdmin && ! $esSubscriptor, fn ($q) => $q->where('permiso_lectura', 'publico'))
-            ->orderByDesc('fecha_publicacion')
-            ->get();
-
-        if ($featured) {
-            $raices = $raices->sortBy(fn (Narracion $n) => $n->id === $featured->id ? 0 : 1)->values();
-        }
-
-        return $raices->map(function (Narracion $raiz) use ($request, $esAdmin, $ocultasAvance) {
-            $capitulos = $this->capitulosDeSerie($raiz, $esAdmin);
+        $tarjetas = SerieOrden::cadenas()->map(function (array $cadena, int $serieId) use ($request, $esAdmin, $ocultasAvance) {
+            $capitulos = $this->capitulosDeSerie($cadena['capitulos']->first(), $esAdmin);
             if ($capitulos->count() < 2) {
                 return null;
             }
 
             return $this->presentacionDeSerie($capitulos->first()) + [
-                'primero' => $raiz,
+                'serie_id' => $serieId,
+                'primero' => $capitulos->first(),
+                'ids' => $cadena['capitulos']->pluck('id')->all(),
                 'capitulos' => $capitulos,
                 'leidas' => $this->capitulosLeidos($request, $capitulos),
-                'proximos' => $this->proximosDeSerie($raiz, $ocultasAvance),
+                'proximos' => $cadena['capitulos']
+                    ->filter(fn ($c) => $c->estado === 'promocion' && ! in_array($c->id, $ocultasAvance, true))
+                    ->values(),
             ];
         })->filter()->values();
+
+        return $tarjetas->sortBy([
+            fn ($a, $b) => (($b['serie_id'] === $featured?->serie_id) <=> ($a['serie_id'] === $featured?->serie_id)),
+            fn ($a, $b) => $b['primero']->fecha_publicacion <=> $a['primero']->fecha_publicacion,
+        ])->values();
     }
 
-    /** Capítulos en promoción de la serie que se anuncian (los próximos, sin los que aún no tocan). */
-    private function proximosDeSerie(Narracion $raiz, array $ocultasAvance): Collection
-    {
-        $proximos = collect();
-        $vistos = [];
-
-        for ($actual = $raiz; $actual && ! isset($vistos[$actual->id]); $actual = Narracion::where('after_id', $actual->id)->first()) {
-            $vistos[$actual->id] = true;
-            if ($actual->estado === 'promocion' && ! in_array($actual->id, $ocultasAvance, true)) {
-                $proximos->push($actual);
-            }
-        }
-
-        return $proximos;
-    }
-
-    /** Capítulos visibles de la serie a la que pertenece esta narración, en orden (desde el primero). */
+    /** Capítulos visibles de la serie a la que pertenece esta narración, en orden de la serie. */
     private function capitulosDeSerie(Narracion $narracion, bool $esAdmin): Collection
     {
-        $hoy = now()->toDateString();
-        $visibles = fn () => Narracion::publicado()
-            ->where('fecha_publicacion', '<=', $hoy)
-            ->when(! $esAdmin, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'));
-
-        // Subir hasta el primer capítulo y bajar por los siguientes
-        $raiz = $narracion;
-        $vistos = [$raiz->id];
-        while ($raiz->after_id && ($padre = Narracion::find($raiz->after_id)) && ! in_array($padre->id, $vistos, true)) {
-            $raiz = $padre;
-            $vistos[] = $padre->id;
+        if (! $narracion->serie_id) {
+            return collect();
         }
 
-        $capitulos = collect();
-        $actual = $raiz;
-        $puestos = [];
-        while ($actual && ! isset($puestos[$actual->id])) {
-            $puestos[$actual->id] = true;
-            $capitulos->push($actual);
-            $actual = Narracion::where('after_id', $actual->id)->first();
-        }
+        $orden = SerieOrden::cadenas()->get($narracion->serie_id)['capitulos'] ?? collect();
 
-        $visiblesIds = $visibles()->whereIn('id', $capitulos->pluck('id'))->pluck('id')->all();
-        $capitulos = $capitulos->filter(fn (Narracion $n) => in_array($n->id, $visiblesIds, true))->values();
+        $visibles = Narracion::publicado()
+            ->where('fecha_publicacion', '<=', now()->toDateString())
+            ->whereIn('id', $orden->pluck('id'))
+            ->when(! $esAdmin, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'))
+            ->get()->keyBy('id');
 
-        return $capitulos;
+        return $orden->map(fn ($c) => $visibles->get($c->id))->filter()->values();
     }
 
     /** Capítulos ya leídos por esta persona (cookie del navegador + registro de lecturas). */
@@ -306,14 +266,16 @@ class NarracionController extends Controller
         return array_values(array_unique($leidas));
     }
 
-    /** Título de la serie y sinopsis (la escrita en el capítulo 1 o, si no hay, el arranque del texto). */
+    /** Título de la serie y sinopsis (la de la serie o la del capítulo 1; si no hay, el arranque del texto). */
     private function presentacionDeSerie(Narracion $primero): array
     {
+        $serie = $primero->serie;
         $resumen = trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(str_replace(['</p>', '</h3>', '</h2>', '<br>', '<br/>'], ' ', (string) $primero->contenido)))));
+        $sinopsis = filled($serie?->sinopsis) ? $serie->sinopsis : $primero->sinopsis;
 
         return [
-            'tituloSerie' => trim((string) preg_replace('/\.?\s*Cap[ií]tulo\s*\d+.*$/iu', '', $primero->titulo)) ?: $primero->titulo,
-            'resumen' => filled($primero->sinopsis) ? trim($primero->sinopsis) : Str::limit($resumen, 380),
+            'tituloSerie' => $serie?->titulo ?: (trim((string) preg_replace('/\.?\s*Cap[ií]tulo\s*\d+.*$/iu', '', $primero->titulo)) ?: $primero->titulo),
+            'resumen' => filled($sinopsis) ? trim($sinopsis) : Str::limit($resumen, 380),
         ];
     }
 
@@ -784,7 +746,37 @@ class NarracionController extends Controller
 
     public function create()
     {
-        return view('admin.narraciones.create-literario', ['candidatas' => SerieOrden::candidatas()]);
+        return view('admin.narraciones.create-literario', ['candidatas' => SerieOrden::candidatas(), 'series' => Serie::orderBy('titulo')->get()]);
+    }
+
+    /** Si el capítulo «anterior» elegido no es de la serie elegida, el mensaje de error. */
+    private function errorDeSerie(Request $request): ?string
+    {
+        if (! $request->filled('after_id') || ! $request->filled('serie_id') || filled($request->serie_nueva)) {
+            return null;
+        }
+
+        $serie = Serie::find($request->serie_id);
+        $anterior = Narracion::find($request->after_id);
+
+        return $serie?->ordenada && $anterior && $anterior->serie_id !== $serie->id
+            ? 'El capítulo anterior tiene que ser de la misma serie.'
+            : null;
+    }
+
+    /** Serie y capítulo anterior que se guardan: crea la serie nueva si se pide y ignora el orden en series sin orden. */
+    private function resolverSerie(Request $request): array
+    {
+        $serie = filled($request->serie_nueva)
+            ? Serie::create(['titulo' => trim($request->serie_nueva), 'ordenada' => $request->boolean('serie_nueva_ordenada')])
+            : ($request->filled('serie_id') ? Serie::find($request->serie_id) : null);
+
+        $afterId = $request->after_id ?: null;
+        if ($serie && ! $serie->ordenada) {
+            $afterId = null;
+        }
+
+        return [$serie?->id, $afterId];
     }
 
     public function store(Request $request)
@@ -798,6 +790,8 @@ class NarracionController extends Controller
             'after_id' => ['nullable', 'integer', 'exists:narracions,id', 'unique:narracions,after_id'],
             'sinopsis' => 'nullable|string|max:1500',
             'permiso_lectura' => 'nullable|in:publico,seguidores,privado',
+            'serie_id' => 'nullable|integer|exists:series,id',
+            'serie_nueva' => 'nullable|string|max:255',
         ], ['after_id.unique' => 'Esa narración ya tiene un capítulo siguiente.']);
 
         // Corrección automática de estado: publicado + fecha futura → promocion
@@ -807,8 +801,14 @@ class NarracionController extends Controller
             $estado = 'promocion';
         }
 
+        if ($error = $this->errorDeSerie($request)) {
+            return back()->withInput()->withErrors(['after_id' => $error]);
+        }
+        [$serieId, $afterId] = $this->resolverSerie($request);
+
         Narracion::create([
-            'after_id' => $request->after_id ?: null,
+            'after_id' => $afterId,
+            'serie_id' => $serieId,
             'pide_valoracion' => $request->boolean('pide_valoracion'),
             'sinopsis' => filled($request->sinopsis) ? trim($request->sinopsis) : null,
             'titulo' => $request->titulo,
@@ -844,7 +844,7 @@ class NarracionController extends Controller
         $narracion = Narracion::where('slug', $slug)->firstOrFail();
         $this->autorizarEdicion($narracion);
 
-        return view('admin.narraciones.edit-literario', ['narracion' => $narracion, 'candidatas' => SerieOrden::candidatas($narracion)]);
+        return view('admin.narraciones.edit-literario', ['narracion' => $narracion, 'candidatas' => SerieOrden::candidatas($narracion), 'series' => Serie::orderBy('titulo')->get()]);
     }
 
     public function update(Request $request, $slug)
@@ -861,6 +861,8 @@ class NarracionController extends Controller
             'after_id' => ['nullable', 'integer', 'exists:narracions,id', Rule::unique('narracions', 'after_id')->ignore($narracion->id)],
             'sinopsis' => 'nullable|string|max:1500',
             'permiso_lectura' => 'nullable|in:publico,seguidores,privado',
+            'serie_id' => 'nullable|integer|exists:series,id',
+            'serie_nueva' => 'nullable|string|max:255',
         ], ['after_id.unique' => 'Esa narración ya tiene un capítulo siguiente.']);
 
         if ($request->filled('after_id') && in_array((int) $request->after_id, SerieOrden::descendientes($narracion), true)) {
@@ -873,8 +875,14 @@ class NarracionController extends Controller
             $estado = 'promocion';
         }
 
+        if ($error = $this->errorDeSerie($request)) {
+            return back()->withInput()->withErrors(['after_id' => $error]);
+        }
+        [$serieId, $afterId] = $this->resolverSerie($request);
+
         $narracion->update([
-            'after_id' => $request->after_id ?: null,
+            'after_id' => $afterId,
+            'serie_id' => $serieId,
             'pide_valoracion' => $request->boolean('pide_valoracion'),
             'sinopsis' => filled($request->sinopsis) ? trim($request->sinopsis) : null,
             'titulo' => $request->titulo,

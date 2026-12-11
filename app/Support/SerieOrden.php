@@ -3,36 +3,94 @@
 namespace App\Support;
 
 use App\Models\Narracion;
+use App\Models\Serie;
 use Illuminate\Support\Collection;
 
 /**
- * Series por capítulos: cada capítulo apunta al anterior (after_id).
+ * Series: una narración pertenece a una serie (serie_id). Si la serie tiene orden, cada capítulo
+ * apunta al anterior (after_id); si no, sus capítulos van por fecha de publicación.
  * Aquí se agrupan para el listado y se calculan las cadenas para los formularios.
  */
 class SerieOrden
 {
     /**
+     * Todas las series con sus capítulos (de cualquier estado) en el orden de la serie.
+     * Datos ligeros: sin el texto de las narraciones.
+     *
+     * @return Collection<int, array{serie: Serie, capitulos: Collection<int, Narracion>}>
+     */
+    public static function cadenas(): Collection
+    {
+        $series = Serie::all()->keyBy('id');
+
+        return Narracion::query()
+            ->whereNotNull('serie_id')
+            ->get(['id', 'slug', 'titulo', 'estado', 'after_id', 'serie_id', 'fecha_publicacion', 'permiso_lectura'])
+            ->groupBy('serie_id')
+            ->filter(fn ($miembros, $serieId) => $series->has($serieId))
+            ->map(fn ($miembros, $serieId) => [
+                'serie' => $series[$serieId],
+                'capitulos' => self::ordenar($miembros, $series[$serieId]->ordenada),
+            ]);
+    }
+
+    /** Orden de los capítulos de una serie: por cadena de capítulos si tiene orden, por fecha si no. */
+    private static function ordenar(Collection $miembros, bool $ordenada): Collection
+    {
+        $porFecha = fn (Collection $c) => $c->sortBy([['fecha_publicacion', 'asc'], ['id', 'asc']])->values();
+
+        if (! $ordenada) {
+            return $porFecha($miembros);
+        }
+
+        $ids = $miembros->keyBy('id');
+        $siguiente = $miembros->filter(fn (Narracion $n) => $n->after_id && $ids->has($n->after_id))->keyBy('after_id');
+        $raices = $porFecha($miembros->filter(fn (Narracion $n) => ! $n->after_id || ! $ids->has($n->after_id)));
+
+        $resultado = collect();
+        $puestos = [];
+        foreach ($raices as $raiz) {
+            for ($actual = $raiz; $actual && ! isset($puestos[$actual->id]); $actual = $siguiente->get($actual->id)) {
+                $puestos[$actual->id] = true;
+                $resultado->push($actual);
+            }
+        }
+        foreach ($miembros as $m) {
+            if (! isset($puestos[$m->id])) {
+                $resultado->push($m);
+            }
+        }
+
+        return $resultado;
+    }
+
+    /**
      * Recibe las narraciones ya ordenadas como se quiera mostrar y devuelve la misma lista
-     * con cada serie seguida, en orden de capítulos, donde cae su primer capítulo.
-     * Si el capítulo anterior no está en la lista (filtro, permisos), el capítulo sale solo.
+     * con cada serie seguida, en el orden de la serie, donde cae su primer capítulo en la lista.
      */
     public static function agrupar(Collection $narraciones): Collection
     {
-        $enLista = $narraciones->keyBy('id');
-        $siguiente = $narraciones->filter(fn (Narracion $n) => $n->after_id && $enLista->has($n->after_id))
-            ->keyBy('after_id');
-
+        $orden = self::cadenas()->map(fn ($c) => $c['capitulos']->pluck('id')->flip());
+        $porId = $narraciones->keyBy('id');
         $resultado = collect();
         $puestas = [];
 
         foreach ($narraciones as $n) {
-            if ($n->after_id && $enLista->has($n->after_id)) {
+            if (isset($puestas[$n->id])) {
                 continue;
             }
 
-            for ($actual = $n; $actual && ! isset($puestas[$actual->id]); $actual = $siguiente->get($actual->id)) {
-                $puestas[$actual->id] = true;
-                $resultado->push($actual);
+            if (! $n->serie_id || ! $orden->has($n->serie_id)) {
+                $puestas[$n->id] = true;
+                $resultado->push($n);
+
+                continue;
+            }
+
+            $miembros = $narraciones->where('serie_id', $n->serie_id)->sortBy(fn ($m) => $orden[$n->serie_id][$m->id] ?? PHP_INT_MAX);
+            foreach ($miembros as $m) {
+                $puestas[$m->id] = true;
+                $resultado->push($m);
             }
         }
 
@@ -69,7 +127,7 @@ class SerieOrden
             })
             ->when($excluir, fn ($q) => $q->whereNotIn('id', $excluir))
             ->orderBy('titulo')
-            ->get(['id', 'titulo', 'after_id']);
+            ->get(['id', 'titulo', 'after_id', 'serie_id']);
     }
 
     /**
@@ -82,27 +140,13 @@ class SerieOrden
     public static function ocultasPorAvance(?int $max = null): array
     {
         $max ??= (int) config('series.avance_visibles', 2);
-        $todas = Narracion::query()->get(['id', 'after_id', 'estado'])->keyBy('id');
-        $conSiguiente = $todas->pluck('after_id')->filter()->flip();
         $ocultas = [];
-        $hijos = $todas->filter(fn ($x) => $x->after_id !== null)->groupBy('after_id');
 
-        foreach ($todas as $n) {
-            $esRaiz = ! $n->after_id || ! $todas->has($n->after_id);
-            if (! $esRaiz || (! $n->after_id && ! $conSiguiente->has($n->id))) {
-                continue;
-            }
-
-            $vistos = [];
+        foreach (self::cadenas() as $cadena) {
             $cuenta = 0;
-
-            for ($actual = $n; $actual && ! isset($vistos[$actual->id]); $actual = $hijos->get($actual->id)?->first()) {
-                $vistos[$actual->id] = true;
-                if ($actual->estado !== 'promocion') {
-                    continue;
-                }
-                if (++$cuenta > $max) {
-                    $ocultas[] = $actual->id;
+            foreach ($cadena['capitulos'] as $capitulo) {
+                if ($capitulo->estado === 'promocion' && ++$cuenta > $max) {
+                    $ocultas[] = $capitulo->id;
                 }
             }
         }

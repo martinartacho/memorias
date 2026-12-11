@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
 class Narracion extends Model
@@ -20,6 +20,7 @@ class Narracion extends Model
         'user_id',
         'orden',
         'after_id',
+        'serie_id',
         'pide_valoracion',
         'permiso_lectura',
         'count_feedback',
@@ -29,8 +30,34 @@ class Narracion extends Model
 
     protected $casts = [
         'fecha_publicacion' => 'date',
-        'pide_valoracion'   => 'boolean',
+        'pide_valoracion' => 'boolean',
     ];
+
+    protected static function booted(): void
+    {
+        // Un capítulo que va después de otro entra en su serie (y la crea con orden si el anterior iba suelto)
+        static::saving(function (Narracion $n) {
+            if (! $n->after_id || $n->serie_id || ! ($previo = static::find($n->after_id))) {
+                return;
+            }
+
+            if (! $previo->serie_id) {
+                $serie = Serie::create([
+                    'titulo' => trim((string) preg_replace('/\.?\s*Cap[ií]tulo\s*\d+.*$/iu', '', $previo->titulo)) ?: $previo->titulo,
+                    'sinopsis' => $previo->sinopsis,
+                    'ordenada' => true,
+                ]);
+                $previo->forceFill(['serie_id' => $serie->id])->saveQuietly();
+            }
+
+            $n->serie_id = $previo->serie_id;
+        });
+    }
+
+    public function serie()
+    {
+        return $this->belongsTo(Serie::class, 'serie_id');
+    }
 
     /** Solo estado=publicado (admin, featured, etc.) */
     public function scopePublicado($query)
@@ -59,6 +86,7 @@ class Narracion extends Model
     {
         $texto = strip_tags($this->contenido);
         $partes = preg_split('/\s+/u', trim($texto), -1, PREG_SPLIT_NO_EMPTY);
+
         return $partes ? count($partes) : 0;
     }
 
@@ -89,19 +117,19 @@ class Narracion extends Model
     public function lineas()
     {
         return $this->belongsToMany(Linea::class, 'linea_narracion')
-                    ->withPivot(['etiqueta', 'orden']);
+            ->withPivot(['etiqueta', 'orden']);
     }
 
     public function scopeConPermisoLectura($query, $user = null)
     {
-        if (!$user) {
+        if (! $user) {
             return $query->where('permiso_lectura', 'publico');
         }
-        
-        return $query->where(function($q) use ($user) {
+
+        return $query->where(function ($q) use ($user) {
             $q->where('permiso_lectura', 'publico')
-              ->orWhere('permiso_lectura', 'seguidores')
-              ->orWhere('user_id', $user->id);
+                ->orWhere('permiso_lectura', 'seguidores')
+                ->orWhere('user_id', $user->id);
         });
     }
 

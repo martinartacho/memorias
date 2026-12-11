@@ -615,7 +615,7 @@
             </div>
           @endif
 
-          @if(!empty($anterior) || !empty($siguiente))
+          @if(!empty($anterior) || !empty($siguiente) || !empty($enSerie))
             <div style="flex-basis:100%; order:3; display:flex; flex-direction:column; gap:0.5rem; font-family:var(--sans); font-size:0.8rem;">
               <a href="{{ route('narraciones.serie', $narracion->slug) }}" style="color:var(--ink-muted); text-decoration:none; letter-spacing:0.12em; text-transform:uppercase; font-size:0.7rem;">Ver toda la serie</a>
               @if(!empty($anterior))
