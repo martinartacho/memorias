@@ -18,18 +18,93 @@
       </p>
     </div>
 
+    {{-- ── v1.3.0 ── --}}
+    <div style="margin-bottom:3.5rem;">
+
+      <div style="display:flex; align-items:baseline; gap:1.25rem; margin-bottom:1.25rem; flex-wrap:wrap;">
+        <span style="font-family:var(--serif); font-size:1.5rem; font-weight:700; color:var(--ink);">v1.3.0</span>
+        <span style="font-family:var(--sans); font-size:0.6rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--parchment); background:var(--accent); padding:0.2rem 0.65rem;">
+          Nuevo
+        </span>
+        <span style="font-family:var(--sans); font-size:0.65rem; color:var(--ink-muted);">Diciembre 2026</span>
+      </div>
+
+      <div style="border-left:2px solid var(--accent); padding-left:1.5rem;">
+
+        <p style="font-family:var(--body); color:var(--ink-soft); font-size:0.95rem; line-height:1.8; margin-bottom:1.5rem;">
+          Las historias por capítulos tienen ahora su propio lugar. Puedes encontrar todas las series
+          en un solo sitio, leerlas con calma y llevártelas como un libro.
+        </p>
+
+        <div style="margin-bottom:1.25rem;">
+          <div style="font-family:var(--sans); font-size:0.62rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--accent); margin-bottom:0.5rem;">
+            <i class="bi bi-collection"></i> &nbsp;Series
+          </div>
+          <p style="font-family:var(--body); color:var(--ink-soft); font-size:0.9rem; line-height:1.75;">
+            En el menú, «Líneas» ahora se llama «Series». Allí aparece cada serie con su resumen, sus capítulos y los que están por llegar. En la lista de narraciones ya no se repiten los capítulos: las series se presentan arriba y, debajo, los textos sueltos.
+          </p>
+        </div>
+
+        <div style="margin-bottom:1.25rem;">
+          <div style="font-family:var(--sans); font-size:0.62rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--accent); margin-bottom:0.5rem;">
+            <i class="bi bi-hourglass-split"></i> &nbsp;Capítulos que se van descubriendo
+          </div>
+          <p style="font-family:var(--body); color:var(--ink-soft); font-size:0.9rem; line-height:1.75;">
+            De cada serie se anuncian solo los próximos capítulos, con su fecha, para que haya algo que esperar. Los demás se descubren cuando les toca, aunque ya estén escritos.
+          </p>
+        </div>
+
+        <div style="margin-bottom:1.25rem;">
+          <div style="font-family:var(--sans); font-size:0.62rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--accent); margin-bottom:0.5rem;">
+            <i class="bi bi-book"></i> &nbsp;Descarga la serie como libro (EPUB)
+          </div>
+          <p style="font-family:var(--body); color:var(--ink-soft); font-size:0.9rem; line-height:1.75;">
+            En cada serie hay un enlace para descargarla como libro electrónico y leerla en el móvil, la tableta o un lector. Es para suscriptores. La última página del libro avisa de cuál es el siguiente capítulo y cuándo sale. Si ya te lo habías descargado, vuelve a bajarlo para tener los capítulos nuevos.
+          </p>
+        </div>
+
+        <div style="margin-bottom:1.25rem;">
+          <div style="font-family:var(--sans); font-size:0.62rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--accent); margin-bottom:0.5rem;">
+            <i class="bi bi-envelope"></i> &nbsp;Aviso de capítulo nuevo con enlace al libro
+          </div>
+          <p style="font-family:var(--body); color:var(--ink-soft); font-size:0.9rem; line-height:1.75;">
+            El correo que te llega cuando sale un capítulo de una serie incluye ahora un enlace para descargar el libro con ese capítulo ya dentro.
+          </p>
+        </div>
+
+        <div style="margin-bottom:1.25rem;">
+          <div style="font-family:var(--sans); font-size:0.62rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--accent); margin-bottom:0.5rem;">
+            <i class="bi bi-diagram-3"></i> &nbsp;Series con o sin orden
+          </div>
+          <p style="font-family:var(--body); color:var(--ink-soft); font-size:0.9rem; line-height:1.75;">
+            Algunas series se leen de principio a fin; otras son una colección de textos que se pueden leer en cualquier orden, por ejemplo una galería de retratos. Cada serie lo indica y se comporta en consecuencia.
+          </p>
+        </div>
+
+        <div style="margin-bottom:0;">
+          <div style="font-family:var(--sans); font-size:0.62rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--accent); margin-bottom:0.5rem;">
+            <i class="bi bi-pencil"></i> &nbsp;Para quien escribe
+          </div>
+          <p style="font-family:var(--body); color:var(--ink-soft); font-size:0.9rem; line-height:1.75;">
+            Cada comentario nuevo llega por correo a la persona que edita. En administración, las narraciones se agrupan por series y hay una página para cambiar el título y el resumen de cada una. También se ha corregido un error que impedía abrir algunos capítulos dentro de una línea argumental.
+          </p>
+        </div>
+
+      </div>
+    </div>
+
     {{-- ── v1.2.0 ── --}}
     <div style="margin-bottom:3.5rem;">
 
       <div style="display:flex; align-items:baseline; gap:1.25rem; margin-bottom:1.25rem; flex-wrap:wrap;">
         <span style="font-family:var(--serif); font-size:1.5rem; font-weight:700; color:var(--ink);">v1.2.0</span>
-        <span style="font-family:var(--sans); font-size:0.6rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--parchment); background:var(--accent); padding:0.2rem 0.65rem;">
-          Nuevo
+        <span style="font-family:var(--sans); font-size:0.6rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--ink); background:var(--parchment-dark); padding:0.2rem 0.65rem;">
+          Mejoras
         </span>
         <span style="font-family:var(--sans); font-size:0.65rem; color:var(--ink-muted);">Mayo 2026</span>
       </div>
 
-      <div style="border-left:2px solid var(--accent); padding-left:1.5rem;">
+      <div style="border-left:2px solid var(--parchment-dark); padding-left:1.5rem;">
 
         <p style="font-family:var(--body); color:var(--ink-soft); font-size:0.95rem; line-height:1.8; margin-bottom:1.5rem;">
           La lectura deja de ser una experiencia solitaria. Los suscriptores pueden ahora reaccionar,
