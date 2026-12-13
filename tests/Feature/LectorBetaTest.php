@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Mail\LectorBetaInvitacion;
 use App\Models\Narracion;
 use App\Models\Serie;
 use App\Models\Subscriber;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class LectorBetaTest extends TestCase
@@ -145,5 +147,55 @@ class LectorBetaTest extends TestCase
         $sub->delete();
 
         $this->assertDatabaseCount('serie_lector_beta', 0);
+    }
+
+    public function test_el_admin_ve_el_enlace_personal_y_puede_enviarlo_por_correo(): void
+    {
+        Mail::fake();
+        $sub = $this->lector();
+        $this->serie->lectoresBeta()->attach($sub->id);
+        $enlace = route('suscripcion.acceder', ['token' => $sub->token, 'serie' => $this->publicado->slug]);
+
+        $this->actingAs($this->admin)->get(route('admin.series.show', $this->serie))
+            ->assertOk()->assertSee('Copiar enlace')->assertSee($enlace, false);
+
+        $this->actingAs($this->admin)->post(route('admin.series.beta.send', [$this->serie, $sub]))->assertRedirect();
+
+        Mail::assertSent(LectorBetaInvitacion::class, fn ($m) => $m->hasTo('beta@example.com') && $m->enlace === $enlace);
+    }
+
+    public function test_el_enlace_personal_deja_la_cookie_y_lleva_a_la_serie(): void
+    {
+        $sub = $this->lector();
+        $this->serie->lectoresBeta()->attach($sub->id);
+        $this->cap('cap-dos-publicado', 'publicado', now()->subDay(), $this->publicado->id);
+
+        $this->get(route('suscripcion.acceder', ['token' => $sub->token, 'serie' => $this->publicado->slug]))
+            ->assertRedirect(route('narraciones.serie', $this->publicado->slug))
+            ->assertCookie('subscriber_token');
+    }
+
+    public function test_solo_el_admin_envia_la_invitacion_y_solo_a_lectores_de_esa_serie(): void
+    {
+        Mail::fake();
+        $sub = $this->lector();
+        $editor = User::factory()->create(['role' => 'editor']);
+
+        $this->actingAs($this->admin)->post(route('admin.series.beta.send', [$this->serie, $sub]))->assertNotFound();
+        $this->serie->lectoresBeta()->attach($sub->id);
+        $this->serie->narraciones()->update(['user_id' => $editor->id]);
+        $this->actingAs($editor)->post(route('admin.series.beta.send', [$this->serie, $sub]))->assertForbidden();
+
+        Mail::assertNothingSent();
+    }
+
+    public function test_series_muestra_el_acceso_a_lectura_anticipada_solo_al_beta(): void
+    {
+        $sub = $this->lector();
+        $this->serie->lectoresBeta()->attach($sub->id);
+        $this->cap('cap-dos-publicado', 'publicado', now()->subDay(), $this->publicado->id);
+
+        $this->get('/series')->assertOk()->assertDontSee('Lectura anticipada');
+        $this->withCookie('subscriber_token', $sub->token)->get('/series')->assertOk()->assertSee('Lectura anticipada');
     }
 }

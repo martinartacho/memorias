@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Mail\LectorBetaInvitacion;
 use App\Models\Narracion;
 use App\Models\Serie;
 use App\Models\Subscriber;
@@ -13,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 
 class SerieController extends Controller
 {
@@ -48,7 +50,9 @@ class SerieController extends Controller
             ? Subscriber::whereNotNull('verified_at')->whereNotIn('id', $lectoresBeta->pluck('id'))->orderBy('email')->get(['id', 'email'])
             : collect();
 
-        return view('admin.series.show', compact('serie', 'capitulos', 'puedeGestionar', 'esAdmin', 'lectoresBeta', 'candidatos'));
+        $enlaces = $lectoresBeta->mapWithKeys(fn (Subscriber $s) => [$s->id => $this->enlaceBeta($serie, $s)]);
+
+        return view('admin.series.show', compact('serie', 'capitulos', 'puedeGestionar', 'esAdmin', 'lectoresBeta', 'candidatos', 'enlaces'));
     }
 
     public function update(Request $request, Serie $serie): RedirectResponse
@@ -129,6 +133,26 @@ class SerieController extends Controller
         $serie->lectoresBeta()->syncWithoutDetaching([$suscriptor->id]);
 
         return back()->with('success', 'Lector beta añadido a «'.$serie->titulo.'».');
+    }
+
+    /** Envía al lector beta su enlace personal de acceso (el mismo que se puede copiar). */
+    public function enviarLectorBeta(Serie $serie, Subscriber $subscriber): RedirectResponse
+    {
+        abort_unless(auth()->user()->isAdmin(), 403);
+        abort_unless($serie->lectoresBeta()->whereKey($subscriber->id)->exists(), 404);
+
+        Mail::to($subscriber->email)->send(new LectorBetaInvitacion($serie, $subscriber, $this->enlaceBeta($serie, $subscriber)));
+
+        return back()->with('success', 'Invitación enviada a '.$subscriber->email.'.');
+    }
+
+    /** Enlace personal: entra con la cookie del suscriptor y aterriza en la página de la serie. */
+    private function enlaceBeta(Serie $serie, Subscriber $subscriber): string
+    {
+        $primero = SerieOrden::cadenas()->get($serie->id)['capitulos'] ?? collect();
+        $slug = $primero->first(fn ($c) => $c->estado === 'publicado' && $c->permiso_lectura !== 'privado')?->slug;
+
+        return route('suscripcion.acceder', array_filter(['token' => $subscriber->token, 'serie' => $slug]));
     }
 
     public function removeLectorBeta(Serie $serie, Subscriber $subscriber): RedirectResponse

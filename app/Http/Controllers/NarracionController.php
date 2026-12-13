@@ -219,8 +219,9 @@ class NarracionController extends Controller
         $esAdmin = $this->esAdmin();
         $esSubscriptor = $this->esSubscritorVerificado($request);
         $seriesCards = $this->tarjetasDeSeries($request, null, $esAdmin, $esSubscriptor);
+        $betaSeries = $seriesCards->pluck('serie_id')->filter(fn ($id) => $this->esLectorBeta($request, (int) $id))->values()->all();
 
-        return view('narraciones.series-literario', compact('seriesCards'));
+        return view('narraciones.series-literario', compact('seriesCards', 'betaSeries'));
     }
 
     /** Una tarjeta por serie (con más de un capítulo ya publicado), la del destacado primero y luego por fecha. */

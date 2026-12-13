@@ -89,6 +89,12 @@ class SubscriberController extends Controller
             sameSite: 'Lax',
         );
 
+        if ($serieSlug = $request->input('serie')) {
+            return redirect()
+                ->route('narraciones.serie', $serieSlug)
+                ->withCookie($cookie);
+        }
+
         $redirectSlug = $request->input('redirect');
         if ($redirectSlug) {
             return redirect()

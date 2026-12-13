@@ -90,6 +90,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('/series', [App\Http\Controllers\SerieController::class, 'index'])->name('series.index');
     Route::get('/series/{serie}', [App\Http\Controllers\SerieController::class, 'show'])->name('series.show');
     Route::post('/series/{serie}/lectores-beta', [App\Http\Controllers\SerieController::class, 'addLectorBeta'])->name('series.beta.add');
+    Route::post('/series/{serie}/lectores-beta/{subscriber}/enviar', [App\Http\Controllers\SerieController::class, 'enviarLectorBeta'])->name('series.beta.send');
     Route::delete('/series/{serie}/lectores-beta/{subscriber}', [App\Http\Controllers\SerieController::class, 'removeLectorBeta'])->name('series.beta.remove');
     Route::post('/series/{serie}/reordenar', [App\Http\Controllers\SerieController::class, 'reordenar'])->name('series.reordenar');
     Route::put('/series/{serie}', [App\Http\Controllers\SerieController::class, 'update'])->name('series.update');

@@ -76,11 +76,20 @@
         Los suscriptores de esta lista pueden leer, antes de su fecha, los capítulos en promoción de esta serie. Los borradores no.
       </p>
       @forelse($lectoresBeta as $lector)
-        <form method="POST" action="{{ route('admin.series.beta.remove', [$serie, $lector]) }}" style="display:flex; justify-content:space-between; align-items:center; padding:0.4rem 0; border-bottom:1px solid var(--parchment-dark); font-family:var(--sans); font-size:0.8rem;">
-          @csrf @method('DELETE')
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; padding:0.5rem 0; border-bottom:1px solid var(--parchment-dark); font-family:var(--sans); font-size:0.8rem; flex-wrap:wrap;">
           <span>{{ $lector->email }}</span>
-          <button type="submit" class="read-more" style="background:none; border:none; cursor:pointer; color:#b91c1c;">Quitar</button>
-        </form>
+          <span style="display:flex; gap:1rem; align-items:center;">
+            <button type="button" class="read-more js-copiar" data-enlace="{{ $enlaces[$lector->id] }}" style="background:none; border:none; cursor:pointer;"><i class="bi bi-clipboard"></i> Copiar enlace</button>
+            <form method="POST" action="{{ route('admin.series.beta.send', [$serie, $lector]) }}" onsubmit="return confirm('¿Enviar la invitación a {{ $lector->email }}?')">
+              @csrf
+              <button type="submit" class="read-more" style="background:none; border:none; cursor:pointer;"><i class="bi bi-envelope"></i> Enviar</button>
+            </form>
+            <form method="POST" action="{{ route('admin.series.beta.remove', [$serie, $lector]) }}">
+              @csrf @method('DELETE')
+              <button type="submit" class="read-more" style="background:none; border:none; cursor:pointer; color:#b91c1c;">Quitar</button>
+            </form>
+          </span>
+        </div>
       @empty
         <p style="font-family:var(--serif); font-style:italic; color:var(--ink-muted); margin-bottom:0.5rem;">Todavía no hay lectores beta.</p>
       @endforelse
@@ -126,6 +135,21 @@
 
 </div>
 </div>
+
+<script>
+document.querySelectorAll('.js-copiar').forEach(function (b) {
+  b.addEventListener('click', function () {
+    const url = b.dataset.enlace;
+    const ok = function () { b.innerHTML = '<i class="bi bi-check2"></i> Copiado'; };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(url).then(ok);
+    } else {
+      const t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select();
+      document.execCommand('copy'); document.body.removeChild(t); ok();
+    }
+  });
+});
+</script>
 
 @if($hayMoviles)
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.3/Sortable.min.js"></script>

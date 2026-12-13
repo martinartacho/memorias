@@ -51,7 +51,7 @@
   </div>
 
   @if(($anticipados ?? collect())->isNotEmpty())
-    <h2 style="font-family:var(--sans); font-size:0.7rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--gold); margin:2rem 0 0.5rem;">
+    <h2 id="lectura-anticipada" style="font-family:var(--sans); font-size:0.7rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--gold); margin:2rem 0 0.5rem;">
       <i class="bi bi-eye"></i> Lectura anticipada · lector beta
     </h2>
     <div style="border-top:1px solid var(--parchment-dark);">

@@ -43,5 +43,8 @@
     <a href="{{ route('narraciones.show', $siguienteSerie->slug) }}" class="read-more">{{ $algunLeido ? 'Seguir leyendo' : 'Empezar a leer' }} →</a>
     <a href="{{ route('narraciones.serie', $primero->slug) }}" class="read-more" style="margin-left:1.5rem;">Ver toda la serie →</a>
     <a href="{{ route('narraciones.serie.epub', $primero->slug) }}" class="read-more" style="margin-left:1.5rem;"><i class="bi bi-book"></i> Libro (EPUB)</a>
+    @if($esBetaSerie ?? false)
+      <a href="{{ route('narraciones.serie', $primero->slug) }}#lectura-anticipada" class="read-more" style="margin-left:1.5rem; color:var(--gold);"><i class="bi bi-eye"></i> Lectura anticipada</a>
+    @endif
   </div>
 </div>
