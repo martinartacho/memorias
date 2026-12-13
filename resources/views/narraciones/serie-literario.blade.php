@@ -50,6 +50,21 @@
     @endforeach
   </div>
 
+  @if(($anticipados ?? collect())->isNotEmpty())
+    <h2 id="lectura-anticipada" style="font-family:var(--sans); font-size:0.7rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--gold); margin:2rem 0 0.5rem;">
+      <i class="bi bi-eye"></i> Lectura anticipada · lector beta
+    </h2>
+    <div style="border-top:1px solid var(--parchment-dark);">
+      @foreach($anticipados as $cap)
+        <a href="{{ route('narraciones.show', $cap->slug) }}"
+           style="display:flex; align-items:baseline; gap:0.9rem; padding:0.95rem 0; border-bottom:1px solid var(--parchment-dark); text-decoration:none; color:var(--ink);">
+          <span style="flex:1; font-family:var(--serif); font-size:1.05rem; line-height:1.4;">{{ trim((string) preg_replace('/^.*?Cap[ií]tulo\s*\d+\s*[—–-]\s*/iu', '', $cap->titulo)) ?: $cap->titulo }}</span>
+          <span style="font-family:var(--sans); font-size:0.65rem; letter-spacing:0.12em; text-transform:uppercase; color:var(--ink-muted);">se publica el {{ $cap->fecha_publicacion->translatedFormat('j \d\e F') }}</span>
+        </a>
+      @endforeach
+    </div>
+  @endif
+
   <div style="margin-top:1.75rem; display:flex; flex-wrap:wrap; gap:0.75rem; align-items:center;">
     @if($siguiente)
       <a href="{{ route('narraciones.show', $siguiente->slug) }}"

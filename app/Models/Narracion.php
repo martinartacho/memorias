@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Str;
 
 class Narracion extends Model
@@ -32,6 +33,12 @@ class Narracion extends Model
         'fecha_publicacion' => 'date',
         'pide_valoracion' => 'boolean',
     ];
+
+    /** Suscriptores que leen esta narración antes de su publicación (lector beta de un solo texto). */
+    public function lectoresBeta(): BelongsToMany
+    {
+        return $this->belongsToMany(Subscriber::class, 'narracion_lector_beta')->withTimestamps();
+    }
 
     protected static function booted(): void
     {
@@ -65,10 +72,24 @@ class Narracion extends Model
         return $query->where('estado', 'publicado');
     }
 
-    /** Publicado + Promocion: lo visible al público (con distintos niveles) */
-    public function scopeVisible($query)
+    /** Última fecha de publicación que se presenta en promoción (hoy + días configurados). */
+    public static function limitePromocion(): string
     {
-        return $query->whereIn('estado', ['publicado', 'promocion']);
+        return now()->addDays((int) config('series.promocion_dias', 45))->toDateString();
+    }
+
+    /** Publicado + Promocion: lo visible al público (con distintos niveles). Sin límite: también las lejanas. */
+    public function scopeVisible($query, bool $conLimite = true)
+    {
+        if (! $conLimite) {
+            return $query->whereIn('estado', ['publicado', 'promocion']);
+        }
+
+        // Promoción: solo las que se publican dentro de la ventana (por defecto 45 días)
+        return $query->where(function ($q) {
+            $q->where('estado', 'publicado')
+                ->orWhere(fn ($p) => $p->where('estado', 'promocion')->where('fecha_publicacion', '<=', self::limitePromocion()));
+        });
     }
 
     public function scopeOrderByFecha($query, $direction = 'desc')

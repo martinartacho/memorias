@@ -35,6 +35,37 @@ class NarracionController extends Controller
         return Subscriber::tokenIsValid($request->cookie('subscriber_token'));
     }
 
+    /** Suscriptor verificado de este navegador, si lo hay. */
+    private function suscriptorVerificado(Request $request): ?Subscriber
+    {
+        $token = $request->cookie('subscriber_token');
+
+        return $token ? Subscriber::where('token', $token)->whereNotNull('verified_at')->first() : null;
+    }
+
+    /** @return array<int, int> ids de las series de las que este suscriptor es lector beta */
+    private function seriesBeta(Request $request): array
+    {
+        $s = $this->suscriptorVerificado($request);
+
+        return $s ? DB::table('serie_lector_beta')->where('subscriber_id', $s->id)->pluck('serie_id')->map(fn ($id) => (int) $id)->all() : [];
+    }
+
+    /** @return array<int, int> ids de las narraciones de las que este suscriptor es lector beta */
+    private function narracionesBeta(Request $request): array
+    {
+        $s = $this->suscriptorVerificado($request);
+
+        return $s ? DB::table('narracion_lector_beta')->where('subscriber_id', $s->id)->pluck('narracion_id')->map(fn ($id) => (int) $id)->all() : [];
+    }
+
+    /** Lector beta de esta narración: de toda su serie o solo de ella. */
+    private function esLectorBeta(Request $request, Narracion $narracion): bool
+    {
+        return ($narracion->serie_id && in_array((int) $narracion->serie_id, $this->seriesBeta($request), true))
+            || in_array($narracion->id, $this->narracionesBeta($request), true);
+    }
+
     /** Identificador de quien vota: mismo criterio para votar y para comprobar que ya votó. */
     private function identificadorVotante(Request $request): string
     {
@@ -59,7 +90,7 @@ class NarracionController extends Controller
     /** Capítulo anterior/siguiente, número de capítulo y voto propio, para la vista de una narración. */
     private function datosSerie(Request $request, Narracion $narracion, bool $esAdmin): array
     {
-        $visibles = fn () => Narracion::visible()
+        $visibles = fn () => Narracion::visible(! $esAdmin)
             ->when(! $esAdmin, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'));
 
         $serie = $narracion->serie_id ? $narracion->serie : null;
@@ -116,7 +147,7 @@ class NarracionController extends Controller
         // Base: publicado + promocion
         // Las fechas futuras se muestran a todos como teaser (el contenido
         // queda bloqueado hasta la fecha; ver show())
-        $query = Narracion::visible();
+        $query = Narracion::visible(! $esAdmin);
 
         // Filtro de permiso_lectura según rol
         if ($esAdmin) {
@@ -204,8 +235,13 @@ class NarracionController extends Controller
         $esAdmin = $this->esAdmin();
         $esSubscriptor = $this->esSubscritorVerificado($request);
         $seriesCards = $this->tarjetasDeSeries($request, null, $esAdmin, $esSubscriptor);
+        $seriesBeta = $this->seriesBeta($request);
+        $capitulosBeta = $this->narracionesBeta($request);
+        $betaSeries = $seriesCards
+            ->filter(fn ($c) => in_array($c['serie_id'], $seriesBeta, true) || array_intersect($c['ids'], $capitulosBeta))
+            ->pluck('serie_id')->values()->all();
 
-        return view('narraciones.series-literario', compact('seriesCards'));
+        return view('narraciones.series-literario', compact('seriesCards', 'betaSeries'));
     }
 
     /** Una tarjeta por serie (con más de un capítulo ya publicado), la del destacado primero y luego por fecha. */
@@ -303,7 +339,16 @@ class NarracionController extends Controller
         $primero = $capitulos->first();
         $esSubscriptor = $this->esSubscritorVerificado($request);
 
+        $serieBeta = in_array((int) $narracion->serie_id, $this->seriesBeta($request), true);
+        $capitulosBeta = $this->narracionesBeta($request);
+        $anticipados = ($serieBeta || $capitulosBeta)
+            ? (SerieOrden::cadenas()->get($narracion->serie_id)['capitulos'] ?? collect())
+                ->filter(fn ($c) => $c->estado === 'promocion' && $c->permiso_lectura !== 'privado'
+                    && ($serieBeta || in_array($c->id, $capitulosBeta, true)))->values()
+            : collect();
+
         return view('narraciones.serie-literario', $this->presentacionDeSerie($primero) + [
+            'anticipados' => $anticipados,
             'capitulos' => $capitulos,
             'primero' => $primero,
             'leidas' => $this->capitulosLeidos($request, $capitulos),
@@ -323,7 +368,7 @@ class NarracionController extends Controller
 
         // Visitantes: publicado + promocion. El admin también puede previsualizar borradores.
         $narracion = Narracion::where('slug', $slug)
-            ->when(! $esAdmin, fn ($query) => $query->visible())
+            ->when(! $esAdmin, fn ($query) => $query->visible(false))
             ->first();
 
         if (! $narracion) {
@@ -340,7 +385,17 @@ class NarracionController extends Controller
             $this->autorizarEdicion($narracion);
         }
 
-        if (! $esAdmin && in_array($narracion->id, SerieOrden::ocultasPorAvance(), true)) {
+        $esBeta = ! $esAdmin
+            && $narracion->estado === 'promocion'
+            && $narracion->permiso_lectura !== 'privado'
+            && $this->esLectorBeta($request, $narracion);
+
+        if (! $esAdmin && ! $esBeta && in_array($narracion->id, SerieOrden::ocultasPorAvance(), true)) {
+            abort(404);
+        }
+
+        // Una promoción más lejana que la ventana (45 días) no se presenta, salvo a admin y lectores beta
+        if (! $esAdmin && ! $esBeta && $narracion->estado === 'promocion' && $narracion->fecha_publicacion->toDateString() > Narracion::limitePromocion()) {
             abort(404);
         }
 
@@ -363,7 +418,13 @@ class NarracionController extends Controller
                 ->first()
             : null;
 
-        $serie = $this->datosSerie($request, $narracion, $esAdmin);
+        $serie = $this->datosSerie($request, $narracion, $esAdmin || $esBeta);
+
+        // Lector beta: ve el texto de los capítulos en promoción de su serie (no cuenta como lectura)
+        if ($esBeta) {
+            return view('narraciones.show-literario',
+                array_merge(compact('narracion', 'esAdmin', 'esBeta', 'esSubscriptor', 'esFutura', 'subscriber', 'comentarios', 'miComentario'), $serie));
+        }
 
         // Admin ve todo sin restricciones
         if ($esAdmin) {
@@ -454,7 +515,7 @@ class NarracionController extends Controller
         $autor = $capitulos->first()->user?->name ?: __('site.name');
 
         $siguiente = SerieOrden::cadenas()->get($narracion->serie_id)['capitulos']
-            ->first(fn ($c) => $c->estado === 'promocion' && $c->permiso_lectura !== 'privado');
+            ->first(fn ($c) => $c->estado === 'promocion' && $c->permiso_lectura !== 'privado' && ! in_array($c->id, SerieOrden::ocultasPorAvance(), true));
         $proximo = $siguiente ? [
             'titulo' => trim((string) preg_replace('/^.*?Cap[ií]tulo\s*\d+\s*[—–-]\s*/iu', '', $siguiente->titulo)) ?: $siguiente->titulo,
             'fecha' => $siguiente->fecha_publicacion->translatedFormat('j \d\e F'),
