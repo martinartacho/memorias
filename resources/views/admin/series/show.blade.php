@@ -68,6 +68,37 @@
     @endif
   </p>
 
+  {{-- Lectores beta (solo admin) --}}
+  @if($esAdmin)
+    <div style="background:#fff; border:1px solid var(--parchment-dark); padding:1.25rem 1.5rem; margin-bottom:1rem;">
+      <div style="font-family:var(--sans); font-size:0.65rem; letter-spacing:0.15em; text-transform:uppercase; color:var(--ink-muted); margin-bottom:0.4rem;"><i class="bi bi-eye"></i> Lectores beta</div>
+      <p style="font-family:var(--sans); font-size:0.75rem; color:var(--ink-muted); line-height:1.6; margin-bottom:0.9rem;">
+        Los suscriptores de esta lista pueden leer, antes de su fecha, los capítulos en promoción de esta serie. Los borradores no.
+      </p>
+      @forelse($lectoresBeta as $lector)
+        <form method="POST" action="{{ route('admin.series.beta.remove', [$serie, $lector]) }}" style="display:flex; justify-content:space-between; align-items:center; padding:0.4rem 0; border-bottom:1px solid var(--parchment-dark); font-family:var(--sans); font-size:0.8rem;">
+          @csrf @method('DELETE')
+          <span>{{ $lector->email }}</span>
+          <button type="submit" class="read-more" style="background:none; border:none; cursor:pointer; color:#b91c1c;">Quitar</button>
+        </form>
+      @empty
+        <p style="font-family:var(--serif); font-style:italic; color:var(--ink-muted); margin-bottom:0.5rem;">Todavía no hay lectores beta.</p>
+      @endforelse
+      @if($candidatos->isNotEmpty())
+        <form method="POST" action="{{ route('admin.series.beta.add', $serie) }}" style="display:flex; gap:0.6rem; margin-top:0.9rem; flex-wrap:wrap;">
+          @csrf
+          <select name="subscriber_id" required style="flex:1; min-width:14rem; padding:0.45rem 0.6rem; border:1px solid var(--parchment-dark); font-family:var(--sans); font-size:0.8rem;">
+            <option value="">Elige un suscriptor…</option>
+            @foreach($candidatos as $c)
+              <option value="{{ $c->id }}">{{ $c->email }}</option>
+            @endforeach
+          </select>
+          <button type="submit" class="read-more" style="background:none; border:none; cursor:pointer;">Añadir</button>
+        </form>
+      @endif
+    </div>
+  @endif
+
   {{-- Datos de la serie --}}
   @if($puedeGestionar)
     <form method="POST" action="{{ route('admin.series.update', $serie) }}"

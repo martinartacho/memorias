@@ -35,6 +35,21 @@ class NarracionController extends Controller
         return Subscriber::tokenIsValid($request->cookie('subscriber_token'));
     }
 
+    /** Lector beta de esta serie: suscriptor verificado asignado a ella desde el admin. */
+    private function esLectorBeta(Request $request, ?int $serieId): bool
+    {
+        if (! $serieId || ! $request->cookie('subscriber_token')) {
+            return false;
+        }
+
+        return DB::table('serie_lector_beta')
+            ->join('subscribers', 'subscribers.id', '=', 'serie_lector_beta.subscriber_id')
+            ->where('serie_lector_beta.serie_id', $serieId)
+            ->where('subscribers.token', $request->cookie('subscriber_token'))
+            ->whereNotNull('subscribers.verified_at')
+            ->exists();
+    }
+
     /** Identificador de quien vota: mismo criterio para votar y para comprobar que ya votó. */
     private function identificadorVotante(Request $request): string
     {
@@ -303,7 +318,13 @@ class NarracionController extends Controller
         $primero = $capitulos->first();
         $esSubscriptor = $this->esSubscritorVerificado($request);
 
+        $anticipados = $this->esLectorBeta($request, $narracion->serie_id)
+            ? (SerieOrden::cadenas()->get($narracion->serie_id)['capitulos'] ?? collect())
+                ->filter(fn ($c) => $c->estado === 'promocion' && $c->permiso_lectura !== 'privado')->values()
+            : collect();
+
         return view('narraciones.serie-literario', $this->presentacionDeSerie($primero) + [
+            'anticipados' => $anticipados,
             'capitulos' => $capitulos,
             'primero' => $primero,
             'leidas' => $this->capitulosLeidos($request, $capitulos),
@@ -340,7 +361,12 @@ class NarracionController extends Controller
             $this->autorizarEdicion($narracion);
         }
 
-        if (! $esAdmin && in_array($narracion->id, SerieOrden::ocultasPorAvance(), true)) {
+        $esBeta = ! $esAdmin
+            && $narracion->estado === 'promocion'
+            && $narracion->permiso_lectura !== 'privado'
+            && $this->esLectorBeta($request, $narracion->serie_id);
+
+        if (! $esAdmin && ! $esBeta && in_array($narracion->id, SerieOrden::ocultasPorAvance(), true)) {
             abort(404);
         }
 
@@ -363,7 +389,13 @@ class NarracionController extends Controller
                 ->first()
             : null;
 
-        $serie = $this->datosSerie($request, $narracion, $esAdmin);
+        $serie = $this->datosSerie($request, $narracion, $esAdmin || $esBeta);
+
+        // Lector beta: ve el texto de los capítulos en promoción de su serie (no cuenta como lectura)
+        if ($esBeta) {
+            return view('narraciones.show-literario',
+                array_merge(compact('narracion', 'esAdmin', 'esBeta', 'esSubscriptor', 'esFutura', 'subscriber', 'comentarios', 'miComentario'), $serie));
+        }
 
         // Admin ve todo sin restricciones
         if ($esAdmin) {

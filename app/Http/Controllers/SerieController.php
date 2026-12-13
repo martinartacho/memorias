@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Narracion;
 use App\Models\Serie;
+use App\Models\Subscriber;
 use App\Support\SerieOrden;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -41,7 +42,13 @@ class SerieController extends Controller
 
         $puedeGestionar = $this->puedeGestionar($capitulos);
 
-        return view('admin.series.show', compact('serie', 'capitulos', 'puedeGestionar'));
+        $esAdmin = auth()->user()->isAdmin();
+        $lectoresBeta = $esAdmin ? $serie->lectoresBeta()->orderBy('email')->get() : collect();
+        $candidatos = $esAdmin
+            ? Subscriber::whereNotNull('verified_at')->whereNotIn('id', $lectoresBeta->pluck('id'))->orderBy('email')->get(['id', 'email'])
+            : collect();
+
+        return view('admin.series.show', compact('serie', 'capitulos', 'puedeGestionar', 'esAdmin', 'lectoresBeta', 'candidatos'));
     }
 
     public function update(Request $request, Serie $serie): RedirectResponse
@@ -109,6 +116,28 @@ class SerieController extends Controller
         });
 
         return response()->json(['success' => true, 'message' => 'Orden guardado.', 'fechas' => $fechaDe]);
+    }
+
+    /** Lectores beta: suscriptores verificados que leen los capítulos en promoción de esta serie. Solo admin. */
+    public function addLectorBeta(Request $request, Serie $serie): RedirectResponse
+    {
+        abort_unless(auth()->user()->isAdmin(), 403);
+
+        $datos = $request->validate(['subscriber_id' => 'required|integer|exists:subscribers,id']);
+        $suscriptor = Subscriber::whereNotNull('verified_at')->findOrFail($datos['subscriber_id']);
+
+        $serie->lectoresBeta()->syncWithoutDetaching([$suscriptor->id]);
+
+        return back()->with('success', 'Lector beta añadido a «'.$serie->titulo.'».');
+    }
+
+    public function removeLectorBeta(Serie $serie, Subscriber $subscriber): RedirectResponse
+    {
+        abort_unless(auth()->user()->isAdmin(), 403);
+
+        $serie->lectoresBeta()->detach($subscriber->id);
+
+        return back()->with('success', 'Lector beta quitado.');
     }
 
     /** Borrar la serie deja sus narraciones sueltas; no se borra ninguna narración. */
