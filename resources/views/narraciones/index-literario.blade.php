@@ -24,9 +24,18 @@
       </div>
     @endif
 
-    @foreach($seriesCards as $serieCard)
-      @include('narraciones._serie-tarjeta', ['serie' => $serieCard, 'etiqueta' => ($featured && $serieCard['primero']->id === $featured->id) ? 'Destacado' : 'Serie'])
-    @endforeach
+    @if($seriesCards->isNotEmpty())
+      <div class="grid-label">Series <span>{{ $seriesCards->count() }}</span></div>
+      <div class="stories-list" style="margin-bottom:2rem;">
+        @foreach($seriesCards as $serieCard)
+          <a href="{{ route('narraciones.serie', $serieCard['primero']->slug) }}" class="story-row">
+            <span class="row-num"><i class="bi bi-collection"></i></span>
+            <span class="row-title">{{ $serieCard['tituloSerie'] }}</span>
+            <span class="row-date">{{ $serieCard['capitulos']->count() }} capítulos</span>
+          </a>
+        @endforeach
+      </div>
+    @endif
   @endif
 
   {{-- ── BUSCADOR ── --}}

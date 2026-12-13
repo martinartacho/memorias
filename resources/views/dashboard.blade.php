@@ -64,6 +64,7 @@
             ['href' => route('admin.dictar'),             'icono' => 'bi-mic-fill',     'color' => '#dc2626',         'label' => 'Dictar'],
             ['href' => route('admin.users.index'),        'icono' => 'bi-people',       'color' => 'var(--gold)',      'label' => 'Usuarios'],
             ['href' => route('admin.narraciones.index'),  'icono' => 'bi-list-ul',      'color' => 'var(--ink-muted)', 'label' => 'Mis narraciones'],
+            ['href' => route('admin.series.index'),       'icono' => 'bi-collection',  'color' => 'var(--ink-muted)', 'label' => 'Series'],
             ['href' => route('admin.lineas.index'),       'icono' => 'bi-diagram-3',    'color' => 'var(--ink-muted)', 'label' => 'Líneas argumentales'],
             ['href' => route('profile.edit'),             'icono' => 'bi-person',       'color' => 'var(--ink-muted)', 'label' => 'Mi perfil'],
           ]; @endphp
@@ -94,6 +95,7 @@
             ['href' => route('admin.narraciones.create'), 'icono' => 'bi-plus-circle', 'color' => 'var(--accent)',    'label' => 'Nueva narración'],
             ['href' => route('admin.dictar'),             'icono' => 'bi-mic-fill',    'color' => '#dc2626',         'label' => 'Dictar'],
             ['href' => route('admin.narraciones.index'),  'icono' => 'bi-list-ul',     'color' => 'var(--ink-muted)', 'label' => 'Mis narraciones'],
+            ['href' => route('admin.series.index'),       'icono' => 'bi-collection',  'color' => 'var(--ink-muted)', 'label' => 'Series'],
             ['href' => route('admin.lineas.index'),       'icono' => 'bi-diagram-3',   'color' => 'var(--ink-muted)', 'label' => 'Líneas argumentales'],
             ['href' => route('profile.edit'),             'icono' => 'bi-person',      'color' => 'var(--ink-muted)', 'label' => 'Mi perfil'],
           ]; @endphp

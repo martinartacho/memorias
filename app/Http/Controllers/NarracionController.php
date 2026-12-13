@@ -785,7 +785,20 @@ class NarracionController extends Controller
         $conteoSeries = Narracion::whereNotNull('serie_id')->selectRaw('serie_id, count(*) as total')->groupBy('serie_id')->pluck('total', 'serie_id');
 
         if (! $filtrado && $conteoSeries->isNotEmpty()) {
-            $todas = SerieOrden::agrupar($query->with('serie')->get());
+            // Cada serie ocupa una sola fila (donde cae su primer capítulo); sus capítulos se ven al abrirla
+            $vistas = [];
+            $todas = SerieOrden::agrupar($query->with('serie')->get())
+                ->filter(function (Narracion $n) use (&$vistas) {
+                    if (! $n->serie_id) {
+                        return true;
+                    }
+                    if (isset($vistas[$n->serie_id])) {
+                        return false;
+                    }
+
+                    return $vistas[$n->serie_id] = true;
+                })
+                ->values();
             $pagina = max(1, (int) $request->input('page', 1));
             $narraciones = new LengthAwarePaginator(
                 $todas->forPage($pagina, 20)->values(),

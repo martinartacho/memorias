@@ -1,0 +1,150 @@
+@extends('layouts.literario')
+@section('title', $serie->titulo . ' · Series · Admin · ' . __('site.name'))
+
+@push('styles')
+<style>
+.cap-item { display:flex; align-items:center; gap:0.75rem; padding:0.8rem 1.25rem; border-bottom:1px solid var(--parchment-dark); background:#fff; user-select:none; -webkit-user-select:none; }
+.cap-item:last-child { border-bottom:none; }
+.cap-item.sortable-ghost { background:var(--parchment-mid); opacity:0.6; }
+.cap-item.sortable-chosen { background:#f0f4ff; box-shadow:0 2px 8px rgba(0,0,0,0.1); }
+.cap-item.fijo { background:#faf8f4; }
+.drag-handle { color:var(--ink-muted); cursor:grab; font-size:1.1rem; flex-shrink:0; width:1.2rem; text-align:center; }
+.drag-handle:active { cursor:grabbing; }
+.cap-pos { font-family:var(--sans); font-size:0.7rem; color:var(--ink-muted); min-width:1.6rem; }
+.cap-badge { font-family:var(--sans); font-size:0.58rem; letter-spacing:0.1em; text-transform:uppercase; padding:0.15rem 0.5rem; border-radius:2px; }
+.b-publicado { background:#dcfce7; color:#14532d; }
+.b-promocion { background:#ede9fe; color:#4c1d95; }
+.b-borrador { background:#fef9c3; color:#713f12; }
+</style>
+@endpush
+
+@section('content')
+<div class="container">
+<div style="max-width:900px; margin:0 auto;">
+
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:2rem; flex-wrap:wrap; gap:1rem;">
+    <div>
+      <div class="section-label">Serie · {{ $serie->ordenada ? 'con orden' : 'sin orden' }}</div>
+      <h1 style="font-family:var(--serif); font-size:2rem; font-weight:700; color:var(--ink);">{{ $serie->titulo }}</h1>
+    </div>
+    <a href="{{ route('admin.series.index') }}" class="read-more">← Todas las series</a>
+  </div>
+
+  @if(session('success'))
+    <div style="background:#f0fdf4; border:1px solid #86efac; padding:0.9rem 1.25rem; margin-bottom:1.5rem; font-family:var(--sans); font-size:0.8rem; color:#166534;">
+      <i class="bi bi-check-circle-fill"></i> {{ session('success') }}
+    </div>
+  @endif
+  <div id="ajax-msg" style="display:none; padding:0.9rem 1.25rem; margin-bottom:1.5rem; font-family:var(--sans); font-size:0.8rem; border:1px solid;"></div>
+
+  {{-- Capítulos --}}
+  @php $hayMoviles = $puedeGestionar && $serie->ordenada && $capitulos->where('estado', '!=', 'publicado')->count() > 1; @endphp
+  <div style="font-family:var(--sans); font-size:0.7rem; letter-spacing:0.15em; text-transform:uppercase; color:var(--ink-muted); margin-bottom:0.6rem; display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
+    <span><i class="bi bi-list-ol"></i> Capítulos ({{ $capitulos->count() }}){{ $hayMoviles ? ' · arrastra los que no están publicados' : '' }}</span>
+    <button type="button" id="save-order-btn" class="read-more" style="display:none; background:none; border:none; cursor:pointer;"><i class="bi bi-floppy"></i> Guardar orden</button>
+  </div>
+
+  <div id="capitulos" style="border:1px solid var(--parchment-dark); margin-bottom:0.5rem;">
+    @forelse($capitulos as $i => $cap)
+      @php $movil = $hayMoviles && $cap->estado !== 'publicado'; @endphp
+      <div class="cap-item {{ $movil ? '' : 'fijo' }}" data-id="{{ $cap->id }}" data-movil="{{ $movil ? 1 : 0 }}">
+        <span class="drag-handle">@if($movil)<i class="bi bi-grip-vertical"></i>@endif</span>
+        <span class="cap-pos">{{ str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT) }}</span>
+        <span style="flex:1; font-family:var(--serif); font-size:1rem; line-height:1.4;">{{ $cap->titulo }}</span>
+        <span class="cap-badge b-{{ $cap->estado }}">{{ $cap->estado === 'promocion' ? 'Promoción' : ucfirst($cap->estado) }}</span>
+        <span class="cap-fecha" style="font-family:var(--sans); font-size:0.7rem; color:var(--ink-muted); white-space:nowrap;">{{ $cap->fecha_publicacion->translatedFormat('j M Y') }}</span>
+        <a href="{{ route('admin.narraciones.edit', $cap->slug) }}" title="Editar" style="color:var(--accent);"><i class="bi bi-pencil"></i></a>
+        <a href="{{ route('narraciones.show', $cap->slug) }}" title="Ver" style="color:var(--ink-muted);"><i class="bi bi-eye"></i></a>
+      </div>
+    @empty
+      <div style="padding:1.5rem; text-align:center; font-family:var(--serif); font-style:italic; color:var(--ink-muted);">Esta serie no tiene capítulos.</div>
+    @endforelse
+  </div>
+  <p style="font-family:var(--sans); font-size:0.7rem; color:var(--ink-muted); margin-bottom:2.5rem; line-height:1.6;">
+    @if($serie->ordenada)
+      Los capítulos publicados no se mueven. Al reordenar los demás, las fechas de publicación se reparten en el nuevo orden.
+    @else
+      Serie sin orden: los capítulos se listan por fecha de publicación.
+    @endif
+  </p>
+
+  {{-- Datos de la serie --}}
+  @if($puedeGestionar)
+    <form method="POST" action="{{ route('admin.series.update', $serie) }}"
+          style="background:#fff; border:1px solid var(--parchment-dark); padding:1.25rem 1.5rem; margin-bottom:1rem;">
+      @csrf @method('PUT')
+      <div style="font-family:var(--sans); font-size:0.65rem; letter-spacing:0.15em; text-transform:uppercase; color:var(--ink-muted); margin-bottom:0.5rem;">Datos de la serie</div>
+      <input type="text" name="titulo" value="{{ old('titulo', $serie->titulo) }}" required maxlength="255"
+             style="width:100%; padding:0.5rem 0.75rem; border:1px solid var(--parchment-dark); font-family:var(--serif); font-size:1.1rem; margin-bottom:0.6rem;">
+      <textarea name="sinopsis" rows="4" maxlength="1500" placeholder="Sinopsis (opcional)"
+                style="width:100%; padding:0.5rem 0.75rem; border:1px solid var(--parchment-dark); font-family:var(--serif); margin-bottom:0.6rem;">{{ old('sinopsis', $serie->sinopsis) }}</textarea>
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem;">
+        <label style="font-family:var(--sans); font-size:0.8rem; display:flex; gap:0.5rem; align-items:center; cursor:pointer;">
+          <input type="checkbox" name="ordenada" value="1" {{ $serie->ordenada ? 'checked' : '' }}>
+          Los capítulos tienen orden
+        </label>
+        <div style="display:flex; gap:1rem; align-items:center;">
+          <button type="submit" class="read-more" style="background:none; border:none; cursor:pointer;">Guardar</button>
+          <button type="submit" form="borrar-serie" class="read-more" style="background:none; border:none; cursor:pointer; color:#b91c1c;"
+                  onclick="return confirm('¿Eliminar la serie? Las narraciones se quedan como sueltas.')">Eliminar</button>
+        </div>
+      </div>
+    </form>
+    <form id="borrar-serie" method="POST" action="{{ route('admin.series.destroy', $serie) }}" style="display:none;">@csrf @method('DELETE')</form>
+  @endif
+
+</div>
+</div>
+
+@if($hayMoviles)
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.3/Sortable.min.js"></script>
+<script>
+(function () {
+  const list = document.getElementById('capitulos');
+  const saveBtn = document.getElementById('save-order-btn');
+  const msg = document.getElementById('ajax-msg');
+  const fechasIniciales = Array.from(list.querySelectorAll('[data-movil="1"] .cap-fecha')).map(e => e.textContent);
+
+  Sortable.create(list, {
+    animation: 180,
+    handle: '.drag-handle',
+    draggable: '.cap-item[data-movil="1"]',
+    ghostClass: 'sortable-ghost',
+    chosenClass: 'sortable-chosen',
+    onEnd: function () {
+      list.querySelectorAll('.cap-item').forEach((el, i) => {
+        el.querySelector('.cap-pos').textContent = String(i + 1).padStart(2, '0');
+      });
+      list.querySelectorAll('[data-movil="1"] .cap-fecha').forEach((el, k) => { el.textContent = fechasIniciales[k]; });
+      saveBtn.style.display = 'inline-block';
+    }
+  });
+
+  function aviso(texto, ok) {
+    msg.textContent = texto;
+    msg.style.display = 'block';
+    msg.style.background = ok ? '#f0fdf4' : '#fef2f2';
+    msg.style.color = ok ? '#166534' : '#991b1b';
+    msg.style.borderColor = ok ? '#86efac' : '#fca5a5';
+  }
+
+  saveBtn.addEventListener('click', function () {
+    const orden = Array.from(list.querySelectorAll('[data-movil="1"]')).map(el => el.dataset.id);
+    saveBtn.disabled = true;
+    fetch('{{ route('admin.series.reordenar', $serie) }}', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+      body: JSON.stringify({ orden })
+    })
+    .then(r => r.json().then(d => ({ ok: r.ok, d })))
+    .then(({ ok, d }) => {
+      if (ok && d.success) { aviso(d.message, true); saveBtn.style.display = 'none'; }
+      else { aviso(d.error || 'No se pudo guardar.', false); }
+    })
+    .catch(() => aviso('Error de conexión.', false))
+    .finally(() => { saveBtn.disabled = false; });
+  });
+})();
+</script>
+@endif
+@endsection
