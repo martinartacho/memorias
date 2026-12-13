@@ -169,17 +169,77 @@ class SeriePertenenciaTest extends TestCase
         $this->get(route('admin.series.index'))->assertRedirect();
     }
 
-    public function test_el_listado_de_admin_presenta_cada_serie_con_sus_capitulos(): void
+    public function test_el_listado_de_admin_presenta_cada_serie_en_una_sola_fila(): void
     {
         $serie = Serie::create(['titulo' => 'Retratos', 'ordenada' => false]);
         $this->narracion('Retrato uno', ['serie_id' => $serie->id, 'fecha_publicacion' => now()->subDays(8)]);
         $this->narracion('Suelta', ['fecha_publicacion' => now()->subDays(5)]);
         $this->narracion('Retrato dos', ['serie_id' => $serie->id, 'fecha_publicacion' => now()->subDays(2)]);
 
-        $respuesta = $this->actingAs($this->admin)->get(route('admin.narraciones.index'))->assertOk()->assertSee('Serie · Retratos');
+        $respuesta = $this->actingAs($this->admin)->get(route('admin.narraciones.index'))->assertOk()->assertSee('Retratos');
 
-        $this->assertSame(['Retrato uno', 'Retrato dos', 'Suelta'], $respuesta->viewData('narraciones')->pluck('titulo')->all());
-        $this->assertSame(1, substr_count($respuesta->getContent(), 'Serie · Retratos'));
+        $this->assertSame(['Retrato uno', 'Suelta'], $respuesta->viewData('narraciones')->pluck('titulo')->all());
+        $this->assertSame(1, substr_count($respuesta->getContent(), 'Serie · 2 capítulos'));
+        $respuesta->assertSee(route('admin.series.show', $serie), false)->assertDontSee('Retrato dos');
+    }
+
+    public function test_la_pagina_de_una_serie_en_admin_lista_los_capitulos(): void
+    {
+        $serie = Serie::create(['titulo' => 'Retratos', 'ordenada' => true]);
+        $this->narracion('Retrato uno', ['serie_id' => $serie->id]);
+        $this->narracion('Retrato dos', ['serie_id' => $serie->id, 'estado' => 'promocion', 'fecha_publicacion' => now()->addWeek()]);
+
+        $this->actingAs($this->admin)->get(route('admin.series.show', $serie))
+            ->assertOk()->assertSee('Retrato uno')->assertSee('Retrato dos')->assertSee('Guardar orden');
+        $this->actingAs($this->admin)->get(route('admin.series.index'))->assertOk()->assertSee('Retratos')->assertSee('2 capítulos');
+    }
+
+    public function test_arrastrar_reordena_solo_los_no_publicados_y_reparte_las_fechas(): void
+    {
+        $serie = Serie::create(['titulo' => 'Retratos', 'ordenada' => true]);
+        $uno = $this->narracion('Cap uno', ['serie_id' => $serie->id, 'fecha_publicacion' => now()->subWeek()]);
+        $f2 = now()->addWeek()->toDateString();
+        $f3 = now()->addWeeks(2)->toDateString();
+        $f4 = now()->addWeeks(3)->toDateString();
+        $dos = $this->narracion('Cap dos', ['serie_id' => $serie->id, 'after_id' => $uno->id, 'estado' => 'promocion', 'fecha_publicacion' => $f2]);
+        $tres = $this->narracion('Cap tres', ['serie_id' => $serie->id, 'after_id' => $dos->id, 'estado' => 'promocion', 'fecha_publicacion' => $f3]);
+        $cuatro = $this->narracion('Cap cuatro', ['serie_id' => $serie->id, 'after_id' => $tres->id, 'estado' => 'borrador', 'fecha_publicacion' => $f4]);
+
+        $this->actingAs($this->admin)
+            ->postJson(route('admin.series.reordenar', $serie), ['orden' => [$cuatro->id, $dos->id, $tres->id]])
+            ->assertOk()->assertJson(['success' => true]);
+
+        $this->assertNull($uno->fresh()->after_id);
+        $this->assertSame($uno->id, $cuatro->fresh()->after_id);
+        $this->assertSame($cuatro->id, $dos->fresh()->after_id);
+        $this->assertSame($dos->id, $tres->fresh()->after_id);
+        $this->assertSame($f2, $cuatro->fresh()->fecha_publicacion->toDateString());
+        $this->assertSame($f3, $dos->fresh()->fecha_publicacion->toDateString());
+        $this->assertSame($f4, $tres->fresh()->fecha_publicacion->toDateString());
+        $this->assertSame('publicado', $uno->fresh()->estado);
+    }
+
+    public function test_reordenar_rechaza_listas_que_no_coinciden_o_series_sin_orden(): void
+    {
+        $serie = Serie::create(['titulo' => 'Retratos', 'ordenada' => true]);
+        $uno = $this->narracion('Cap uno', ['serie_id' => $serie->id]);
+        $dos = $this->narracion('Cap dos', ['serie_id' => $serie->id, 'after_id' => $uno->id, 'estado' => 'promocion', 'fecha_publicacion' => now()->addWeek()]);
+
+        $this->actingAs($this->admin)->postJson(route('admin.series.reordenar', $serie), ['orden' => [$uno->id, $dos->id]])->assertStatus(422);
+
+        $sinOrden = Serie::create(['titulo' => 'Sueltas', 'ordenada' => false]);
+        $this->actingAs($this->admin)->postJson(route('admin.series.reordenar', $sinOrden), ['orden' => [$dos->id]])->assertStatus(422);
+    }
+
+    public function test_un_editor_no_reordena_series_con_capitulos_ajenos(): void
+    {
+        $editor = User::factory()->create(['role' => 'editor']);
+        $serie = Serie::create(['titulo' => 'Retratos', 'ordenada' => true]);
+        $uno = $this->narracion('Cap uno', ['serie_id' => $serie->id, 'user_id' => $editor->id]);
+        $dos = $this->narracion('Cap dos', ['serie_id' => $serie->id, 'after_id' => $uno->id, 'estado' => 'promocion', 'fecha_publicacion' => now()->addWeek()]);
+
+        $this->actingAs($editor)->postJson(route('admin.series.reordenar', $serie), ['orden' => [$dos->id]])->assertForbidden();
+        $this->actingAs($editor)->get(route('admin.series.show', $serie))->assertOk();
     }
 
     public function test_con_filtros_el_listado_de_admin_va_plano(): void
@@ -188,7 +248,7 @@ class SeriePertenenciaTest extends TestCase
         $this->narracion('Retrato uno', ['serie_id' => $serie->id]);
 
         $this->actingAs($this->admin)->get(route('admin.narraciones.index', ['estado' => 'publicado']))
-            ->assertOk()->assertDontSee('Serie · Retratos');
+            ->assertOk()->assertDontSee('Serie · 2 capítulos')->assertSee('Retrato uno');
     }
 
     private function serieParaLibro(): Narracion

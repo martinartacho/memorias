@@ -17,7 +17,10 @@
     <h2>{{ $serie['tituloSerie'] }}</h2>
     <p class="dropcap" style="white-space:pre-line;">{{ $serie['resumen'] }}</p>
 
-    <div style="margin:1.25rem 0 1.5rem; border-top:1px solid var(--parchment-dark);">
+    <details style="margin:1.25rem 0 1.5rem; border-top:1px solid var(--parchment-dark);">
+      <summary style="cursor:pointer; padding:0.7rem 0; font-family:var(--sans); font-size:0.68rem; letter-spacing:0.18em; text-transform:uppercase; color:var(--accent);">
+        <i class="bi bi-list-ul"></i> Capítulos ({{ $capsSerie->count() }}{{ $serie['proximos']->isNotEmpty() ? ' + '.$serie['proximos']->count().' próximos' : '' }})
+      </summary>
       @foreach($capsSerie as $i => $cap)
         <a href="{{ route('narraciones.show', $cap->slug) }}"
            style="display:flex; align-items:baseline; gap:0.8rem; padding:0.6rem 0; border-bottom:1px solid var(--parchment-dark); text-decoration:none; color:var(--ink);">
@@ -35,7 +38,7 @@
           <span style="font-family:var(--sans); font-size:0.62rem; letter-spacing:0.12em; text-transform:uppercase;">Próximamente · {{ $prox->fecha_publicacion->translatedFormat('j \d\e F') }}</span>
         </div>
       @endforeach
-    </div>
+    </details>
 
     <a href="{{ route('narraciones.show', $siguienteSerie->slug) }}" class="read-more">{{ $algunLeido ? 'Seguir leyendo' : 'Empezar a leer' }} →</a>
     <a href="{{ route('narraciones.serie', $primero->slug) }}" class="read-more" style="margin-left:1.5rem;">Ver toda la serie →</a>

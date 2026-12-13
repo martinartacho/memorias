@@ -184,15 +184,21 @@ class SerieCapitulosTest extends TestCase
         $this->narracion('Linaje. Capitulo 2 — El camino', ['after_id' => $uno->id, 'fecha_publicacion' => now()->subDay()]);
 
         $this->get('/narraciones')->assertOk()
+            ->assertSee('2 capítulos')
+            ->assertSee(route('narraciones.serie', $uno->slug), false)
+            ->assertDontSee('Un niño, una encina y un camino.')
+            ->assertDontSee('Empezar a leer');
+
+        $this->get('/series')->assertOk()
             ->assertSee('Serie · 2 capítulos')
             ->assertSee('Un niño, una encina y un camino.')
+            ->assertSee('<details', false)
             ->assertSee('La encina')
             ->assertSee('El camino')
-            ->assertSee('Empezar a leer')
-            ->assertSee(route('narraciones.serie', $uno->slug), false);
+            ->assertSee('Empezar a leer');
 
         $this->withCookie('narraciones_leidas', (string) $uno->id)
-            ->get('/narraciones')->assertOk()->assertSee('✓ leído')->assertSee('Seguir leyendo');
+            ->get('/series')->assertOk()->assertSee('✓ leído')->assertSee('Seguir leyendo');
     }
 
     public function test_el_destacado_de_una_narracion_suelta_sigue_igual(): void
@@ -388,11 +394,12 @@ class SerieCapitulosTest extends TestCase
         $this->serieConAvances('Aura', 3);
         $this->serieConAvances('Borea', 3);
 
-        $response = $this->get('/narraciones')->assertOk();
+        $this->assertCount(2, $this->get('/narraciones')->assertOk()->viewData('seriesCards'));
 
-        $this->assertCount(2, $response->viewData('seriesCards'));
+        $response = $this->get('/series')->assertOk();
         $response->assertSee('Aura capitulo 1')->assertSee('Borea capitulo 1');
         $this->assertSame(2, substr_count($response->getContent(), 'class="read-more" style="margin-left:1.5rem;">Ver toda la serie'));
+        $this->assertSame(2, substr_count($response->getContent(), '<details'));
     }
 
     public function test_la_tarjeta_anuncia_los_proximos_capitulos_pero_no_los_ocultos(): void
@@ -400,7 +407,7 @@ class SerieCapitulosTest extends TestCase
         $this->serieConAvances('Aura', 6);
         config(['series.avance_visibles' => 2]);
 
-        $html = $this->get('/narraciones')->assertOk()->getContent();
+        $html = $this->get('/series')->assertOk()->getContent();
 
         $this->assertSame(2, substr_count($html, 'Próximamente ·'));
     }

@@ -25,7 +25,7 @@ class SerieOrden
 
         return Narracion::query()
             ->whereNotNull('serie_id')
-            ->get(['id', 'slug', 'titulo', 'estado', 'after_id', 'serie_id', 'fecha_publicacion', 'permiso_lectura'])
+            ->get(['id', 'slug', 'titulo', 'estado', 'after_id', 'serie_id', 'fecha_publicacion', 'permiso_lectura', 'user_id'])
             ->groupBy('serie_id')
             ->filter(fn ($miembros, $serieId) => $series->has($serieId))
             ->map(fn ($miembros, $serieId) => [

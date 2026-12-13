@@ -4,20 +4,50 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\Narracion;
 use App\Models\Serie;
+use App\Support\SerieOrden;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SerieController extends Controller
 {
     public function index(): View
     {
-        return view('admin.series.index', ['series' => Serie::withCount('narraciones')->orderBy('titulo')->get()]);
+        $cadenas = SerieOrden::cadenas();
+        $usuario = auth()->user();
+
+        $series = Serie::orderBy('titulo')->get()
+            ->map(function (Serie $serie) use ($cadenas) {
+                $capitulos = $cadenas->get($serie->id)['capitulos'] ?? collect();
+                $serie->capitulos_total = $capitulos->count();
+                $serie->por_estado = $capitulos->countBy('estado');
+
+                return $serie;
+            })
+            ->filter(fn (Serie $serie) => $this->puedeVer($serie, $cadenas->get($serie->id)['capitulos'] ?? collect()))
+            ->values();
+
+        return view('admin.series.index', compact('series', 'usuario'));
+    }
+
+    public function show(Serie $serie): View
+    {
+        $capitulos = SerieOrden::cadenas()->get($serie->id)['capitulos'] ?? collect();
+        abort_unless($this->puedeVer($serie, $capitulos), 403);
+
+        $puedeGestionar = $this->puedeGestionar($capitulos);
+
+        return view('admin.series.show', compact('serie', 'capitulos', 'puedeGestionar'));
     }
 
     public function update(Request $request, Serie $serie): RedirectResponse
     {
+        $this->autorizarGestion($serie);
+
         $datos = $request->validate([
             'titulo' => 'required|string|max:255',
             'sinopsis' => 'nullable|string|max:1500',
@@ -32,12 +62,87 @@ class SerieController extends Controller
         return back()->with('success', 'Serie «'.$serie->titulo.'» guardada.');
     }
 
+    /**
+     * Arrastrar y soltar: solo se reordenan los capítulos aún no publicados. Los publicados
+     * conservan su sitio; los que no lo están se reparten los mismos huecos y las mismas fechas,
+     * de modo que el orden de publicación sigue al orden de la serie.
+     */
+    public function reordenar(Request $request, Serie $serie): JsonResponse
+    {
+        $this->autorizarGestion($serie);
+
+        if (! $serie->ordenada) {
+            return response()->json(['error' => 'Esta serie no tiene orden.'], 422);
+        }
+
+        $datos = $request->validate([
+            'orden' => 'required|array|min:1',
+            'orden.*' => 'integer',
+        ]);
+
+        $cadena = SerieOrden::cadenas()->get($serie->id)['capitulos'] ?? collect();
+        $moviles = $cadena->filter(fn (Narracion $c) => $c->estado !== 'publicado');
+        $nuevo = array_map('intval', $datos['orden']);
+
+        $esperados = $moviles->pluck('id')->sort()->values()->all();
+        $recibidos = collect($nuevo)->sort()->values()->all();
+        if ($esperados !== $recibidos) {
+            return response()->json(['error' => 'La lista no coincide con los capítulos de la serie. Recarga la página.'], 422);
+        }
+
+        $ids = $cadena->pluck('id')->all();
+        foreach (array_keys($moviles->all()) as $k => $posicion) {
+            $ids[$posicion] = $nuevo[$k];
+        }
+
+        $fechas = $moviles->map(fn (Narracion $c) => $c->fecha_publicacion->toDateString())->sort()->values()->all();
+        $fechaDe = array_combine($nuevo, $fechas);
+
+        DB::transaction(function () use ($ids, $fechaDe) {
+            foreach ($ids as $i => $id) {
+                $cambios = ['after_id' => $i === 0 ? null : $ids[$i - 1]];
+                if (isset($fechaDe[$id])) {
+                    $cambios['fecha_publicacion'] = $fechaDe[$id];
+                }
+                Narracion::whereKey($id)->update($cambios);
+            }
+        });
+
+        return response()->json(['success' => true, 'message' => 'Orden guardado.', 'fechas' => $fechaDe]);
+    }
+
     /** Borrar la serie deja sus narraciones sueltas; no se borra ninguna narración. */
     public function destroy(Serie $serie): RedirectResponse
     {
+        $this->autorizarGestion($serie);
+
         $titulo = $serie->titulo;
         $serie->delete();
 
-        return back()->with('success', 'Serie «'.$titulo.'» eliminada. Sus narraciones siguen publicadas como sueltas.');
+        return redirect()->route('admin.series.index')
+            ->with('success', 'Serie «'.$titulo.'» eliminada. Sus narraciones siguen publicadas como sueltas.');
+    }
+
+    /** Admin: todas. Editor: las series donde tiene algún capítulo. */
+    private function puedeVer(Serie $serie, $capitulos): bool
+    {
+        $usuario = auth()->user();
+
+        return ! $usuario->isEditor() || $capitulos->contains(fn ($c) => (int) $c->user_id === $usuario->id);
+    }
+
+    /** Admin: siempre. Editor: solo si todos los capítulos son suyos. */
+    private function puedeGestionar($capitulos): bool
+    {
+        $usuario = auth()->user();
+
+        return ! $usuario->isEditor() || $capitulos->every(fn ($c) => (int) $c->user_id === $usuario->id);
+    }
+
+    private function autorizarGestion(Serie $serie): void
+    {
+        $capitulos = Narracion::where('serie_id', $serie->id)->get(['id', 'user_id']);
+
+        abort_unless($this->puedeGestionar($capitulos), 403, 'Solo puedes gestionar series con todos los capítulos tuyos.');
     }
 }

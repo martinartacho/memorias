@@ -353,7 +353,7 @@
         // Texto limpio para la voz
         $textoVoz = trim(preg_replace('/\s+/', ' ',
           strip_tags(html_entity_decode(
-            $narracion->estado === 'promocion'
+            ($narracion->estado === 'promocion' && !($esAdmin ?? false))
               ? Str::limit(strip_tags($narracion->contenido), 500)
               : $narracion->contenido
           ))
@@ -361,7 +361,7 @@
       @endphp
 
       {{-- Contenido: completo o truncado según estado --}}
-      @if($esFutura ?? false)
+      @if(($esFutura ?? false) && !($esAdmin ?? false))
 
         {{-- FECHA FUTURA: próximamente --}}
         <div style="border:1px solid var(--parchment-dark); background:var(--parchment); padding:2rem; margin-top:1rem; text-align:center;">
@@ -383,7 +383,7 @@
           @endif
         </div>
 
-      @elseif($narracion->estado === 'promocion')
+      @elseif($narracion->estado === 'promocion' && !($esAdmin ?? false))
 
         {{-- MODO PROMOCION: solo título + CTA, sin contenido --}}
         <div style="border:1px solid var(--parchment-dark); background:#fff; padding:1.5rem 2rem; margin-top:1rem; text-align:center;">
@@ -404,6 +404,14 @@
       @else
 
         {{-- MODO NORMAL: contenido completo --}}
+        @if(($esAdmin ?? false) && ($narracion->estado !== 'publicado' || ($esFutura ?? false)))
+          <div style="border:1px dashed var(--gold); background:#fffaf0; padding:0.6rem 1rem; margin:1rem 0; font-family:var(--sans); font-size:0.65rem; letter-spacing:0.15em; text-transform:uppercase; color:var(--ink-muted);">
+            <i class="bi bi-eye"></i> Vista previa para administración ·
+            {{ $narracion->estado === 'borrador' ? 'Borrador' : ($narracion->estado === 'promocion' ? 'En promoción' : 'Publicado') }}
+            · {{ $narracion->fecha_publicacion->translatedFormat('j \d\e F \d\e Y') }}
+            · los visitantes aún no ven este texto
+          </div>
+        @endif
         <div id="narracion-content"
              style="font-size:1.05rem; line-height:1.9; color:var(--ink-soft);
                     {{ !$esAdmin ? 'user-select:none; -webkit-user-select:none;' : '' }}">
@@ -955,7 +963,7 @@
         </div>
         <div class="card-title">{{ $story->titulo }}</div>
         <div class="card-author">{{ $story->fecha_publicacion->translatedFormat('j \d\e F \d\e Y') }}</div>
-        <p class="card-excerpt">{{ Str::limit(strip_tags($story->contenido), $esPromo ? 100 : 120) }}</p>
+        <p class="card-excerpt">{{ Str::limit(strip_tags($story->contenido), ($esPromo && !($esAdmin ?? false)) ? 100 : 120) }}</p>
       </div>
     @endforeach
 
