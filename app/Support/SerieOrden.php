@@ -145,7 +145,7 @@ class SerieOrden
         foreach (self::cadenas() as $cadena) {
             $cuenta = 0;
             foreach ($cadena['capitulos'] as $capitulo) {
-                if ($capitulo->estado === 'promocion' && ++$cuenta > $max) {
+                if ($capitulo->estado === 'promocion' && ($capitulo->fecha_publicacion->toDateString() > Narracion::limitePromocion() || ++$cuenta > $max)) {
                     $ocultas[] = $capitulo->id;
                 }
             }

@@ -90,7 +90,7 @@ class NarracionController extends Controller
     /** Capítulo anterior/siguiente, número de capítulo y voto propio, para la vista de una narración. */
     private function datosSerie(Request $request, Narracion $narracion, bool $esAdmin): array
     {
-        $visibles = fn () => Narracion::visible()
+        $visibles = fn () => Narracion::visible(! $esAdmin)
             ->when(! $esAdmin, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'));
 
         $serie = $narracion->serie_id ? $narracion->serie : null;
@@ -147,7 +147,7 @@ class NarracionController extends Controller
         // Base: publicado + promocion
         // Las fechas futuras se muestran a todos como teaser (el contenido
         // queda bloqueado hasta la fecha; ver show())
-        $query = Narracion::visible();
+        $query = Narracion::visible(! $esAdmin);
 
         // Filtro de permiso_lectura según rol
         if ($esAdmin) {
@@ -368,7 +368,7 @@ class NarracionController extends Controller
 
         // Visitantes: publicado + promocion. El admin también puede previsualizar borradores.
         $narracion = Narracion::where('slug', $slug)
-            ->when(! $esAdmin, fn ($query) => $query->visible())
+            ->when(! $esAdmin, fn ($query) => $query->visible(false))
             ->first();
 
         if (! $narracion) {
@@ -391,6 +391,11 @@ class NarracionController extends Controller
             && $this->esLectorBeta($request, $narracion);
 
         if (! $esAdmin && ! $esBeta && in_array($narracion->id, SerieOrden::ocultasPorAvance(), true)) {
+            abort(404);
+        }
+
+        // Una promoción más lejana que la ventana (45 días) no se presenta, salvo a admin y lectores beta
+        if (! $esAdmin && ! $esBeta && $narracion->estado === 'promocion' && $narracion->fecha_publicacion->toDateString() > Narracion::limitePromocion()) {
             abort(404);
         }
 
@@ -510,7 +515,7 @@ class NarracionController extends Controller
         $autor = $capitulos->first()->user?->name ?: __('site.name');
 
         $siguiente = SerieOrden::cadenas()->get($narracion->serie_id)['capitulos']
-            ->first(fn ($c) => $c->estado === 'promocion' && $c->permiso_lectura !== 'privado');
+            ->first(fn ($c) => $c->estado === 'promocion' && $c->permiso_lectura !== 'privado' && ! in_array($c->id, SerieOrden::ocultasPorAvance(), true));
         $proximo = $siguiente ? [
             'titulo' => trim((string) preg_replace('/^.*?Cap[ií]tulo\s*\d+\s*[—–-]\s*/iu', '', $siguiente->titulo)) ?: $siguiente->titulo,
             'fecha' => $siguiente->fecha_publicacion->translatedFormat('j \d\e F'),
