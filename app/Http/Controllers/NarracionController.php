@@ -35,19 +35,35 @@ class NarracionController extends Controller
         return Subscriber::tokenIsValid($request->cookie('subscriber_token'));
     }
 
-    /** Lector beta de esta serie: suscriptor verificado asignado a ella desde el admin. */
-    private function esLectorBeta(Request $request, ?int $serieId): bool
+    /** Suscriptor verificado de este navegador, si lo hay. */
+    private function suscriptorVerificado(Request $request): ?Subscriber
     {
-        if (! $serieId || ! $request->cookie('subscriber_token')) {
-            return false;
-        }
+        $token = $request->cookie('subscriber_token');
 
-        return DB::table('serie_lector_beta')
-            ->join('subscribers', 'subscribers.id', '=', 'serie_lector_beta.subscriber_id')
-            ->where('serie_lector_beta.serie_id', $serieId)
-            ->where('subscribers.token', $request->cookie('subscriber_token'))
-            ->whereNotNull('subscribers.verified_at')
-            ->exists();
+        return $token ? Subscriber::where('token', $token)->whereNotNull('verified_at')->first() : null;
+    }
+
+    /** @return array<int, int> ids de las series de las que este suscriptor es lector beta */
+    private function seriesBeta(Request $request): array
+    {
+        $s = $this->suscriptorVerificado($request);
+
+        return $s ? DB::table('serie_lector_beta')->where('subscriber_id', $s->id)->pluck('serie_id')->map(fn ($id) => (int) $id)->all() : [];
+    }
+
+    /** @return array<int, int> ids de las narraciones de las que este suscriptor es lector beta */
+    private function narracionesBeta(Request $request): array
+    {
+        $s = $this->suscriptorVerificado($request);
+
+        return $s ? DB::table('narracion_lector_beta')->where('subscriber_id', $s->id)->pluck('narracion_id')->map(fn ($id) => (int) $id)->all() : [];
+    }
+
+    /** Lector beta de esta narración: de toda su serie o solo de ella. */
+    private function esLectorBeta(Request $request, Narracion $narracion): bool
+    {
+        return ($narracion->serie_id && in_array((int) $narracion->serie_id, $this->seriesBeta($request), true))
+            || in_array($narracion->id, $this->narracionesBeta($request), true);
     }
 
     /** Identificador de quien vota: mismo criterio para votar y para comprobar que ya votó. */
@@ -219,7 +235,11 @@ class NarracionController extends Controller
         $esAdmin = $this->esAdmin();
         $esSubscriptor = $this->esSubscritorVerificado($request);
         $seriesCards = $this->tarjetasDeSeries($request, null, $esAdmin, $esSubscriptor);
-        $betaSeries = $seriesCards->pluck('serie_id')->filter(fn ($id) => $this->esLectorBeta($request, (int) $id))->values()->all();
+        $seriesBeta = $this->seriesBeta($request);
+        $capitulosBeta = $this->narracionesBeta($request);
+        $betaSeries = $seriesCards
+            ->filter(fn ($c) => in_array($c['serie_id'], $seriesBeta, true) || array_intersect($c['ids'], $capitulosBeta))
+            ->pluck('serie_id')->values()->all();
 
         return view('narraciones.series-literario', compact('seriesCards', 'betaSeries'));
     }
@@ -319,9 +339,12 @@ class NarracionController extends Controller
         $primero = $capitulos->first();
         $esSubscriptor = $this->esSubscritorVerificado($request);
 
-        $anticipados = $this->esLectorBeta($request, $narracion->serie_id)
+        $serieBeta = in_array((int) $narracion->serie_id, $this->seriesBeta($request), true);
+        $capitulosBeta = $this->narracionesBeta($request);
+        $anticipados = ($serieBeta || $capitulosBeta)
             ? (SerieOrden::cadenas()->get($narracion->serie_id)['capitulos'] ?? collect())
-                ->filter(fn ($c) => $c->estado === 'promocion' && $c->permiso_lectura !== 'privado')->values()
+                ->filter(fn ($c) => $c->estado === 'promocion' && $c->permiso_lectura !== 'privado'
+                    && ($serieBeta || in_array($c->id, $capitulosBeta, true)))->values()
             : collect();
 
         return view('narraciones.serie-literario', $this->presentacionDeSerie($primero) + [
@@ -365,7 +388,7 @@ class NarracionController extends Controller
         $esBeta = ! $esAdmin
             && $narracion->estado === 'promocion'
             && $narracion->permiso_lectura !== 'privado'
-            && $this->esLectorBeta($request, $narracion->serie_id);
+            && $this->esLectorBeta($request, $narracion);
 
         if (! $esAdmin && ! $esBeta && in_array($narracion->id, SerieOrden::ocultasPorAvance(), true)) {
             abort(404);

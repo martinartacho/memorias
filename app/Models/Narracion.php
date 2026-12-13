@@ -33,6 +33,12 @@ class Narracion extends Model
         'pide_valoracion' => 'boolean',
     ];
 
+    /** Suscriptores que leen esta narración antes de su publicación (lector beta de un solo texto). */
+    public function lectoresBeta(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Subscriber::class, 'narracion_lector_beta')->withTimestamps();
+    }
+
     protected static function booted(): void
     {
         // Un capítulo que va después de otro entra en su serie (y la crea con orden si el anterior iba suelto)

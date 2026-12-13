@@ -14,10 +14,14 @@
     </div>
     <div style="padding:2rem;">
       <h1 style="font-size:1.4rem; font-weight:400; font-style:italic; margin:0 0 1.25rem; line-height:1.3;">
-        Eres lector beta de «{{ $serie->titulo }}»
+        Eres lector beta de «{{ $titulo }}»
       </h1>
       <p style="font-size:0.95rem; line-height:1.85; color:#3c3830; margin:0 0 1.25rem;">
-        Vas a poder leer los capítulos de esta serie antes de que se publiquen, y tu opinión me ayudará a mejorarlos.
+        @if($esCapitulo)
+          Vas a poder leer este texto antes de que se publique, y tu opinión me ayudará a mejorarlo.
+        @else
+          Vas a poder leer los capítulos de esta serie antes de que se publiquen, y tu opinión me ayudará a mejorarlos.
+        @endif
         Te pido que no compartas el texto hasta su fecha de publicación.
       </p>
       <p style="font-size:0.95rem; line-height:1.85; color:#3c3830; margin:0 0 1.75rem;">
@@ -26,12 +30,14 @@
       </p>
       <a href="{{ $enlace }}"
          style="display:inline-block; background:#1a1a1a; color:#f5f0e8; font-family:'Courier New', monospace; font-size:0.62rem; letter-spacing:0.2em; text-transform:uppercase; padding:0.75rem 1.75rem; text-decoration:none;">
-        Entrar a la serie →
+        {{ $esCapitulo ? 'Leer ahora →' : 'Entrar a la serie →' }}
       </a>
       <p style="font-family:'Courier New', monospace; font-size:0.7rem; color:#7a6f63; margin:1.5rem 0 0; word-break:break-all;">{{ $enlace }}</p>
-      <p style="font-size:0.85rem; line-height:1.7; color:#3c3830; margin:1.5rem 0 0;">
-        Después, en <strong>Series</strong> → «{{ $serie->titulo }}» verás una sección «Lectura anticipada» con los capítulos que aún no están publicados.
-      </p>
+      @unless($esCapitulo)
+        <p style="font-size:0.85rem; line-height:1.7; color:#3c3830; margin:1.5rem 0 0;">
+          Después, en <strong>Series</strong> → «{{ $titulo }}» verás una sección «Lectura anticipada» con los capítulos que aún no están publicados.
+        </p>
+      @endunless
     </div>
   </div>
 </body>

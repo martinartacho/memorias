@@ -533,6 +533,9 @@
         </div>
       </div>
     </form>
+    @if(auth()->user()->isAdmin())
+      @include('admin.narraciones._lectores-beta')
+    @endif
   </div>
 </main>
 

@@ -8,6 +8,7 @@ use App\Mail\LectorBetaInvitacion;
 use App\Models\Narracion;
 use App\Models\Serie;
 use App\Models\Subscriber;
+use App\Support\EnlaceBeta;
 use App\Support\SerieOrden;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -47,12 +48,23 @@ class SerieController extends Controller
         $esAdmin = auth()->user()->isAdmin();
         $lectoresBeta = $esAdmin ? $serie->lectoresBeta()->orderBy('email')->get() : collect();
         $candidatos = $esAdmin
-            ? Subscriber::whereNotNull('verified_at')->whereNotIn('id', $lectoresBeta->pluck('id'))->orderBy('email')->get(['id', 'email'])
+            ? Subscriber::whereNotNull('verified_at')->orderBy('email')->get(['id', 'email'])
             : collect();
 
-        $enlaces = $lectoresBeta->mapWithKeys(fn (Subscriber $s) => [$s->id => $this->enlaceBeta($serie, $s)]);
+        $enlaces = $lectoresBeta->mapWithKeys(fn (Subscriber $s) => [$s->id => EnlaceBeta::serie($serie, $s)]);
 
-        return view('admin.series.show', compact('serie', 'capitulos', 'puedeGestionar', 'esAdmin', 'lectoresBeta', 'candidatos', 'enlaces'));
+        // Lectores de un solo capítulo: capítulo => suscriptores
+        $porCapitulo = $esAdmin
+            ? $capitulos->mapWithKeys(fn (Narracion $c) => [$c->id => $c->lectoresBeta()->orderBy('email')->get()])->filter(fn ($l) => $l->isNotEmpty())
+            : collect();
+        $enlacesCapitulo = [];
+        foreach ($porCapitulo as $narracionId => $lectores) {
+            foreach ($lectores as $lector) {
+                $enlacesCapitulo[$narracionId][$lector->id] = EnlaceBeta::narracion($capitulos->firstWhere('id', $narracionId), $lector);
+            }
+        }
+
+        return view('admin.series.show', compact('serie', 'capitulos', 'puedeGestionar', 'esAdmin', 'lectoresBeta', 'candidatos', 'enlaces', 'porCapitulo', 'enlacesCapitulo'));
     }
 
     public function update(Request $request, Serie $serie): RedirectResponse
@@ -127,8 +139,18 @@ class SerieController extends Controller
     {
         abort_unless(auth()->user()->isAdmin(), 403);
 
-        $datos = $request->validate(['subscriber_id' => 'required|integer|exists:subscribers,id']);
+        $datos = $request->validate([
+            'subscriber_id' => 'required|integer|exists:subscribers,id',
+            'narracion_id' => 'nullable|integer',
+        ]);
         $suscriptor = Subscriber::whereNotNull('verified_at')->findOrFail($datos['subscriber_id']);
+
+        if (filled($datos['narracion_id'] ?? null)) {
+            $capitulo = Narracion::where('serie_id', $serie->id)->where('estado', 'promocion')->findOrFail($datos['narracion_id']);
+            $capitulo->lectoresBeta()->syncWithoutDetaching([$suscriptor->id]);
+
+            return back()->with('success', 'Lector beta añadido al capítulo «'.$capitulo->titulo.'».');
+        }
 
         $serie->lectoresBeta()->syncWithoutDetaching([$suscriptor->id]);
 
@@ -141,18 +163,9 @@ class SerieController extends Controller
         abort_unless(auth()->user()->isAdmin(), 403);
         abort_unless($serie->lectoresBeta()->whereKey($subscriber->id)->exists(), 404);
 
-        Mail::to($subscriber->email)->send(new LectorBetaInvitacion($serie, $subscriber, $this->enlaceBeta($serie, $subscriber)));
+        Mail::to($subscriber->email)->send(new LectorBetaInvitacion($serie, $subscriber, EnlaceBeta::serie($serie, $subscriber)));
 
         return back()->with('success', 'Invitación enviada a '.$subscriber->email.'.');
-    }
-
-    /** Enlace personal: entra con la cookie del suscriptor y aterriza en la página de la serie. */
-    private function enlaceBeta(Serie $serie, Subscriber $subscriber): string
-    {
-        $primero = SerieOrden::cadenas()->get($serie->id)['capitulos'] ?? collect();
-        $slug = $primero->first(fn ($c) => $c->estado === 'publicado' && $c->permiso_lectura !== 'privado')?->slug;
-
-        return route('suscripcion.acceder', array_filter(['token' => $subscriber->token, 'serie' => $slug]));
     }
 
     public function removeLectorBeta(Serie $serie, Subscriber $subscriber): RedirectResponse

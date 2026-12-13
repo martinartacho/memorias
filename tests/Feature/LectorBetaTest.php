@@ -198,4 +198,88 @@ class LectorBetaTest extends TestCase
         $this->get('/series')->assertOk()->assertDontSee('Lectura anticipada');
         $this->withCookie('subscriber_token', $sub->token)->get('/series')->assertOk()->assertSee('Lectura anticipada');
     }
+
+    public function test_el_lector_de_un_capitulo_solo_lee_ese_capitulo(): void
+    {
+        $sub = $this->lector();
+        $otro = $this->cap('cap-otro', 'promocion', now()->addWeeks(5), $this->promo->id);
+        $this->promo->lectoresBeta()->attach($sub->id);
+
+        $this->withCookie('subscriber_token', $sub->token)->get(route('narraciones.show', $this->promo->slug))
+            ->assertOk()->assertSee('TEXTO-cap-dos', false)->assertSee('Lectura anticipada · lector beta');
+        $this->withCookie('subscriber_token', $sub->token)->get(route('narraciones.show', $otro->slug))
+            ->assertOk()->assertDontSee('TEXTO-cap-otro', false);
+    }
+
+    public function test_el_lector_de_un_capitulo_no_lo_lee_si_esta_en_borrador(): void
+    {
+        $sub = $this->lector();
+        $this->borrador->lectoresBeta()->attach($sub->id);
+
+        $this->withCookie('subscriber_token', $sub->token)->get(route('narraciones.show', $this->borrador->slug))->assertNotFound();
+    }
+
+    public function test_el_lector_de_una_narracion_suelta_la_lee_en_promocion(): void
+    {
+        $sub = $this->lector();
+        $suelta = Narracion::create([
+            'titulo' => 'Suelta', 'contenido' => '<p>'.str_repeat('a ', 400).'TEXTO-suelta</p>', 'slug' => 'suelta',
+            'fecha_publicacion' => now()->addWeek(), 'estado' => 'promocion', 'user_id' => $this->admin->id, 'permiso_lectura' => 'publico',
+        ]);
+        $suelta->lectoresBeta()->attach($sub->id);
+
+        $this->withCookie('subscriber_token', $sub->token)->get(route('narraciones.show', $suelta->slug))
+            ->assertOk()->assertSee('TEXTO-suelta', false);
+    }
+
+    public function test_la_serie_muestra_al_lector_de_capitulo_solo_su_capitulo_anticipado(): void
+    {
+        $sub = $this->lector();
+        $otro = $this->cap('cap-otro', 'promocion', now()->addWeeks(5), $this->promo->id);
+        $this->cap('cap-dos-publicado', 'publicado', now()->subDay(), $this->publicado->id);
+        $this->promo->lectoresBeta()->attach($sub->id);
+
+        $this->withCookie('subscriber_token', $sub->token)->get(route('narraciones.serie', $this->publicado->slug))
+            ->assertOk()->assertSee('Lectura anticipada')
+            ->assertSee(route('narraciones.show', $this->promo->slug), false)
+            ->assertDontSee(route('narraciones.show', $otro->slug), false);
+    }
+
+    public function test_el_admin_anade_un_lector_a_un_capitulo_y_le_envia_el_enlace_directo(): void
+    {
+        Mail::fake();
+        $sub = $this->lector();
+
+        $this->actingAs($this->admin)->post(route('admin.series.beta.add', $this->serie), ['subscriber_id' => $sub->id, 'narracion_id' => $this->promo->id])->assertRedirect();
+        $this->assertTrue($this->promo->lectoresBeta()->whereKey($sub->id)->exists());
+        $this->assertFalse($this->serie->lectoresBeta()->whereKey($sub->id)->exists());
+
+        $enlace = route('suscripcion.acceder', ['token' => $sub->token, 'redirect' => $this->promo->slug]);
+        $this->actingAs($this->admin)->get(route('admin.series.show', $this->serie))->assertOk()->assertSee($enlace, false)->assertSee('Solo: '.$this->promo->titulo);
+
+        $this->actingAs($this->admin)->post(route('admin.narraciones.beta.send', [$this->promo->id, $sub]))->assertRedirect();
+        Mail::assertSent(LectorBetaInvitacion::class, fn ($m) => $m->esCapitulo && $m->enlace === $enlace);
+
+        $this->actingAs($this->admin)->delete(route('admin.narraciones.beta.remove', [$this->promo->id, $sub]))->assertRedirect();
+        $this->assertFalse($this->promo->lectoresBeta()->whereKey($sub->id)->exists());
+    }
+
+    public function test_solo_se_pueden_asignar_capitulos_en_promocion_de_esa_serie(): void
+    {
+        $sub = $this->lector();
+
+        $this->actingAs($this->admin)->post(route('admin.series.beta.add', $this->serie), ['subscriber_id' => $sub->id, 'narracion_id' => $this->borrador->id])->assertNotFound();
+        $this->actingAs($this->admin)->post(route('admin.series.beta.add', $this->serie), ['subscriber_id' => $sub->id, 'narracion_id' => $this->publicado->id])->assertNotFound();
+    }
+
+    public function test_el_editor_no_gestiona_lectores_de_capitulo_y_el_admin_los_ve_en_el_editor(): void
+    {
+        $editor = User::factory()->create(['role' => 'editor']);
+        $sub = $this->lector();
+
+        $this->actingAs($editor)->post(route('admin.narraciones.beta.add', $this->promo->id), ['subscriber_id' => $sub->id])->assertForbidden();
+
+        $this->promo->lectoresBeta()->attach($sub->id);
+        $this->actingAs($this->admin)->get(route('admin.narraciones.edit', $this->promo->slug))->assertOk()->assertSee('Lectores beta de este texto')->assertSee('beta@example.com');
+    }
 }
