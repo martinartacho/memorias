@@ -500,6 +500,15 @@
                 <div class="font-sans text-sm text-amber-700">Visible · Solo muestra los primeros 100 caracteres</div>
               </div>
             </label>
+            <label class="flex items-center p-4 border border-sky-200 bg-sky-50 rounded-lg cursor-pointer hover:bg-sky-100">
+              <input type="radio" name="estado" value="beta"
+                     {{ old('estado', $narracion->estado) === 'beta' ? 'checked' : '' }}
+                     class="mr-3 text-sky-600 focus:ring-sky-500">
+              <div>
+                <div class="font-sans font-medium text-sky-900">Beta (lectura cero)</div>
+                <div class="font-sans text-sm text-sky-700">Oculta · Solo la leen los lectores beta que elijas</div>
+              </div>
+            </label>
           </div>
           @error('estado')
             <p class="mt-2 text-sm text-red-600 font-sans">{{ $message }}</p>

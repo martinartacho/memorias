@@ -408,7 +408,7 @@
         @if($verCompleto && ($narracion->estado !== 'publicado' || ($esFutura ?? false)))
           <div style="border:1px dashed var(--gold); background:#fffaf0; padding:0.6rem 1rem; margin:1rem 0; font-family:var(--sans); font-size:0.65rem; letter-spacing:0.15em; text-transform:uppercase; color:var(--ink-muted);">
             <i class="bi bi-eye"></i> {{ ($esBeta ?? false) ? 'Lectura anticipada · lector beta' : 'Vista previa para administración' }} ·
-            {{ $narracion->estado === 'borrador' ? 'Borrador' : ($narracion->estado === 'promocion' ? 'En promoción' : 'Publicado') }}
+            {{ ['borrador' => 'Borrador', 'promocion' => 'En promoción', 'beta' => 'Beta (lectura cero)'][$narracion->estado] ?? 'Publicado' }}
             · {{ $narracion->fecha_publicacion->translatedFormat('j \d\e F \d\e Y') }}
             · los visitantes aún no ven este texto
           </div>

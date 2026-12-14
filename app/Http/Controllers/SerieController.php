@@ -146,7 +146,7 @@ class SerieController extends Controller
         $suscriptor = Subscriber::whereNotNull('verified_at')->findOrFail($datos['subscriber_id']);
 
         if (filled($datos['narracion_id'] ?? null)) {
-            $capitulo = Narracion::where('serie_id', $serie->id)->where('estado', 'promocion')->findOrFail($datos['narracion_id']);
+            $capitulo = Narracion::where('serie_id', $serie->id)->whereIn('estado', ['promocion', 'beta'])->findOrFail($datos['narracion_id']);
             $capitulo->lectoresBeta()->syncWithoutDetaching([$suscriptor->id]);
 
             return back()->with('success', 'Lector beta añadido al capítulo «'.$capitulo->titulo.'».');

@@ -37,6 +37,7 @@
           {{ $serie->capitulos_total }} {{ $serie->capitulos_total === 1 ? 'capítulo' : 'capítulos' }}
           · {{ $serie->por_estado->get('publicado', 0) }} publicados
           · {{ $serie->por_estado->get('promocion', 0) }} en promoción
+          · {{ $serie->por_estado->get('beta', 0) }} en beta
           · {{ $serie->por_estado->get('borrador', 0) }} borradores
           · {{ $serie->ordenada ? 'con orden' : 'sin orden' }}
         </span>

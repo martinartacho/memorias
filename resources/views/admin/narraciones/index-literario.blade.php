@@ -151,6 +151,7 @@
 }
 .b-pub  { background: #dcfce7; color: #14532d; border: 1px solid #bbf7d0; }
 .b-prom { background: #ede9fe; color: #4c1d95; border: 1px solid #ddd6fe; }
+.b-beta { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
 .b-bor  { background: #fef9c3; color: #713f12; border: 1px solid #fde68a; }
 .b-pub2 { background: #dbeafe; color: #1e3a8a; border: 1px solid #bfdbfe; }
 .b-seg  { background: #ede9fe; color: #4c1d95; border: 1px solid #ddd6fe; }
@@ -267,6 +268,7 @@
       <option value="publicado" @selected(request('estado') === 'publicado')>Publicado</option>
       <option value="promocion" @selected(request('estado') === 'promocion')>Promoción</option>
       <option value="borrador"  @selected(request('estado') === 'borrador')>Borrador</option>
+      <option value="beta"      @selected(request('estado') === 'beta')>Beta</option>
     </select>
 
     <select name="permiso">
@@ -319,6 +321,7 @@
           <option value="estado:publicado">Marcar como Publicado</option>
           <option value="estado:promocion">Marcar como Promoción</option>
           <option value="estado:borrador">Marcar como Borrador</option>
+          <option value="estado:beta">Marcar como Beta</option>
           <option value="destacada:1000">Marcar como Preferente</option>
           <option value="destacada:0">Quitar Preferente</option>
           <option value="permiso:publico">Marcar como Público</option>
@@ -400,6 +403,7 @@
               @switch($narracion->estado)
                 @case('publicado') <span class="badge b-pub">Publicado</span>  @break
                 @case('promocion') <span class="badge b-prom">Promoción</span> @break
+                @case('beta')      <span class="badge b-beta">Beta</span> @break
                 @default           <span class="badge b-bor">Borrador</span>
               @endswitch
             </td>

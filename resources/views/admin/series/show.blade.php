@@ -15,6 +15,7 @@
 .b-publicado { background:#dcfce7; color:#14532d; }
 .b-promocion { background:#ede9fe; color:#4c1d95; }
 .b-borrador { background:#fef9c3; color:#713f12; }
+.b-beta { background:#e0f2fe; color:#075985; }
 </style>
 @endpush
 
@@ -73,7 +74,7 @@
     <div style="background:#fff; border:1px solid var(--parchment-dark); padding:1.25rem 1.5rem; margin-bottom:1rem;">
       <div style="font-family:var(--sans); font-size:0.65rem; letter-spacing:0.15em; text-transform:uppercase; color:var(--ink-muted); margin-bottom:0.4rem;"><i class="bi bi-eye"></i> Lectores beta</div>
       <p style="font-family:var(--sans); font-size:0.75rem; color:var(--ink-muted); line-height:1.6; margin-bottom:0.9rem;">
-        Leen antes de su fecha los capítulos en promoción: todos los de la serie, o solo el capítulo que elijas. Los borradores no.
+        Leen antes de su fecha los capítulos en promoción o en beta: todos los de la serie, o solo el capítulo que elijas. Los borradores no.
       </p>
 
       @php $hayLectores = $lectoresBeta->isNotEmpty() || $porCapitulo->isNotEmpty(); @endphp
@@ -109,7 +110,7 @@
           </select>
           <select name="narracion_id" style="flex:1; min-width:13rem; padding:0.45rem 0.6rem; border:1px solid var(--parchment-dark); font-family:var(--sans); font-size:0.8rem;">
             <option value="">Toda la serie</option>
-            @foreach($capitulos->where('estado', 'promocion') as $cap)
+            @foreach($capitulos->whereIn('estado', ['promocion', 'beta']) as $cap)
               <option value="{{ $cap->id }}">Solo: {{ $cap->titulo }}</option>
             @endforeach
           </select>
