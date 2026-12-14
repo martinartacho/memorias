@@ -35,6 +35,15 @@ class Narracion extends Model
         'pide_valoracion' => 'boolean',
     ];
 
+    /** Este suscriptor puede leerla como beta ahora: lector de este texto o de su serie, con invitación vigente. */
+    public function leeComoBeta(int $subscriberId): bool
+    {
+        $vigente = fn ($q, string $tabla) => $q->where(fn ($w) => $w->whereNull("$tabla.caduca_el")->orWhere("$tabla.caduca_el", '>', now()));
+
+        return $this->lectoresBeta()->whereKey($subscriberId)->where(fn ($q) => $vigente($q, 'narracion_lector_beta'))->exists()
+            || ($this->serie && $this->serie->lectoresBeta()->whereKey($subscriberId)->where(fn ($q) => $vigente($q, 'serie_lector_beta'))->exists());
+    }
+
     public function notasBeta(): HasMany
     {
         return $this->hasMany(NotaBeta::class);
@@ -43,7 +52,7 @@ class Narracion extends Model
     /** Suscriptores que leen esta narración antes de su publicación (lector beta de un solo texto). */
     public function lectoresBeta(): BelongsToMany
     {
-        return $this->belongsToMany(Subscriber::class, 'narracion_lector_beta')->withTimestamps();
+        return $this->belongsToMany(Subscriber::class, 'narracion_lector_beta')->withPivot('caduca_el')->withTimestamps();
     }
 
     protected static function booted(): void

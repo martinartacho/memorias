@@ -97,6 +97,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::post('/narraciones/{narracion}/lectores-beta', [App\Http\Controllers\NarracionBetaController::class, 'store'])->whereNumber('narracion')->name('narraciones.beta.add');
     Route::post('/narraciones/{narracion}/lectores-beta/{subscriber}/enviar', [App\Http\Controllers\NarracionBetaController::class, 'send'])->whereNumber('narracion')->name('narraciones.beta.send');
     Route::delete('/narraciones/{narracion}/lectores-beta/{subscriber}', [App\Http\Controllers\NarracionBetaController::class, 'destroy'])->whereNumber('narracion')->name('narraciones.beta.remove');
+    Route::post('/series/{serie}/lectores-beta/invitar', [App\Http\Controllers\SerieController::class, 'invitarLectorBeta'])->name('series.beta.invite');
+    Route::delete('/lectores-beta/{subscriber}', [App\Http\Controllers\SerieController::class, 'borrarLectorBeta'])->whereNumber('subscriber')->name('lectores-beta.borrar');
     Route::post('/series/{serie}/lectores-beta', [App\Http\Controllers\SerieController::class, 'addLectorBeta'])->name('series.beta.add');
     Route::post('/series/{serie}/lectores-beta/{subscriber}/enviar', [App\Http\Controllers\SerieController::class, 'enviarLectorBeta'])->name('series.beta.send');
     Route::delete('/series/{serie}/lectores-beta/{subscriber}', [App\Http\Controllers\SerieController::class, 'removeLectorBeta'])->name('series.beta.remove');

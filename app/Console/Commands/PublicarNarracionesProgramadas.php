@@ -49,7 +49,7 @@ class PublicarNarracionesProgramadas extends Command
 
             // Suscriptores verificados (solo si la narración no es privada)
             if ($narracion->permiso_lectura !== 'privado') {
-                $suscriptores = Subscriber::whereNotNull('verified_at')->get();
+                $suscriptores = Subscriber::suscriptores()->whereNotNull('verified_at')->get();
                 foreach ($suscriptores as $s) {
                     Mail::to($s->email)->send(new NarracionPublicada($narracion));
                 }

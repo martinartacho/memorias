@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Mail\LectorBetaInvitacion;
 use App\Models\Narracion;
 use App\Models\Subscriber;
-use App\Support\EnlaceBeta;
+use App\Support\InvitacionBeta;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
 
 /** Lectores beta de un solo capítulo o narración. Solo admin: aquí aparecen correos de suscriptores. */
 class NarracionBetaController extends Controller
@@ -22,7 +20,7 @@ class NarracionBetaController extends Controller
         $datos = $request->validate(['subscriber_id' => 'required|integer|exists:subscribers,id']);
         $suscriptor = Subscriber::whereNotNull('verified_at')->findOrFail($datos['subscriber_id']);
 
-        $narracion->lectoresBeta()->syncWithoutDetaching([$suscriptor->id]);
+        $narracion->lectoresBeta()->syncWithoutDetaching([$suscriptor->id => ['caduca_el' => InvitacionBeta::caducidad()]]);
 
         return back()->with('success', 'Lector beta añadido a «'.$narracion->titulo.'».');
     }
@@ -32,11 +30,9 @@ class NarracionBetaController extends Controller
         $narracion = $this->autorizado($narracion);
         abort_unless($narracion->lectoresBeta()->whereKey($subscriber->id)->exists(), 404);
 
-        Mail::to($subscriber->email)->send(
-            new LectorBetaInvitacion($narracion->serie, $subscriber, EnlaceBeta::narracion($narracion, $subscriber), $narracion)
-        );
+        $caduca = InvitacionBeta::enviar($narracion->serie, $subscriber, $narracion);
 
-        return back()->with('success', 'Invitación enviada a '.$subscriber->email.'.');
+        return back()->with('success', 'Invitación enviada a '.$subscriber->email.'. Caduca el '.$caduca->translatedFormat('j \d\e F').'.');
     }
 
     public function destroy(int $narracion, Subscriber $subscriber): RedirectResponse
