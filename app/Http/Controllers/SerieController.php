@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\LectorBetaInvitacion;
 use App\Models\Narracion;
+use App\Models\NotaBeta;
 use App\Models\Serie;
 use App\Models\Subscriber;
 use App\Support\EnlaceBeta;
@@ -64,7 +65,9 @@ class SerieController extends Controller
             }
         }
 
-        return view('admin.series.show', compact('serie', 'capitulos', 'puedeGestionar', 'esAdmin', 'lectoresBeta', 'candidatos', 'enlaces', 'porCapitulo', 'enlacesCapitulo'));
+        $notas = NotaBeta::whereIn('narracion_id', $capitulos->pluck('id'))->with('subscriber')->oldest()->get()->groupBy('narracion_id');
+
+        return view('admin.series.show', compact('serie', 'capitulos', 'puedeGestionar', 'esAdmin', 'lectoresBeta', 'candidatos', 'enlaces', 'porCapitulo', 'enlacesCapitulo', 'notas'));
     }
 
     public function update(Request $request, Serie $serie): RedirectResponse
@@ -146,7 +149,7 @@ class SerieController extends Controller
         $suscriptor = Subscriber::whereNotNull('verified_at')->findOrFail($datos['subscriber_id']);
 
         if (filled($datos['narracion_id'] ?? null)) {
-            $capitulo = Narracion::where('serie_id', $serie->id)->where('estado', 'promocion')->findOrFail($datos['narracion_id']);
+            $capitulo = Narracion::where('serie_id', $serie->id)->whereIn('estado', ['promocion', 'beta'])->findOrFail($datos['narracion_id']);
             $capitulo->lectoresBeta()->syncWithoutDetaching([$suscriptor->id]);
 
             return back()->with('success', 'Lector beta añadido al capítulo «'.$capitulo->titulo.'».');

@@ -5,7 +5,7 @@
 <div style="background:#fff; border:1px solid #d6cfc4; padding:1.25rem 1.5rem; margin:1.5rem 0;">
   <div style="font-family:var(--sans); font-size:0.65rem; letter-spacing:0.15em; text-transform:uppercase; color:var(--ink-muted); margin-bottom:0.4rem;"><i class="bi bi-eye"></i> Lectores beta de este texto</div>
   <p style="font-family:var(--sans); font-size:0.75rem; color:var(--ink-muted); line-height:1.6; margin-bottom:0.9rem;">
-    Pueden leerlo antes de su fecha mientras esté en promoción. Si está en borrador, todavía no lo ven.
+    Pueden leerlo antes de su fecha mientras esté en promoción o en estado beta. Si está en borrador, todavía no lo ven.
   </p>
   @forelse($lectoresBeta as $lector)
     @include('admin.series._fila-beta', [

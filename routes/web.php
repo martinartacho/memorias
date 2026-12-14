@@ -19,6 +19,9 @@ Route::get('/serie/{slug}/epub', [NarracionController::class, 'downloadSerieEpub
 Route::get('/narracion/{slug}/descargar', [NarracionController::class, 'downloadPdf'])->name('narraciones.pdf');
 Route::post('/narracion/{slug}/reaccion', [NarracionController::class, 'react'])->name('narraciones.react');
 Route::post('/narracion/{slug}/comentario', [NarracionController::class, 'comment'])->name('narraciones.comment');
+Route::post('/narracion/{slug}/nota-beta', [App\Http\Controllers\NotaBetaController::class, 'store'])->middleware('throttle:20,1')->name('narraciones.nota.store');
+Route::put('/nota-beta/{nota}', [App\Http\Controllers\NotaBetaController::class, 'update'])->whereNumber('nota')->name('nota-beta.update');
+Route::delete('/nota-beta/{nota}', [App\Http\Controllers\NotaBetaController::class, 'destroy'])->whereNumber('nota')->name('nota-beta.destroy');
 Route::put('/narracion/{slug}/comentario/{comment}', [NarracionController::class, 'updateComment'])->name('narraciones.comment.update');
 Route::delete('/narracion/{slug}/comentario/{comment}', [NarracionController::class, 'deleteComment'])->name('narraciones.comment.delete');
 Route::get('/releases', fn() => view('releases'))->name('releases');
@@ -85,6 +88,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::post('/narraciones/bulk', [NarracionController::class, 'bulkAction'])->name('narraciones.bulk');
     Route::post('/narraciones/autosave', [NarracionController::class, 'autosave'])->name('narraciones.autosave');
     Route::post('/narraciones/upload-image', [NarracionController::class, 'uploadImage'])->name('narraciones.uploadImage');
+
+    Route::patch('/notas-beta/{nota}/resuelta', [App\Http\Controllers\NotaBetaController::class, 'resolver'])->whereNumber('nota')->name('notas-beta.resolver');
 
     // Series
     Route::get('/series', [App\Http\Controllers\SerieController::class, 'index'])->name('series.index');

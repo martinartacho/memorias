@@ -90,7 +90,7 @@ class NarracionController extends Controller
     /** Capítulo anterior/siguiente, número de capítulo y voto propio, para la vista de una narración. */
     private function datosSerie(Request $request, Narracion $narracion, bool $esAdmin): array
     {
-        $visibles = fn () => Narracion::visible(! $esAdmin)
+        $visibles = fn () => Narracion::where(fn ($q) => $q->visible(! $esAdmin)->when($esAdmin, fn ($b) => $b->orWhere('estado', 'beta')))
             ->when(! $esAdmin, fn ($q) => $q->where('permiso_lectura', '!=', 'privado'));
 
         $serie = $narracion->serie_id ? $narracion->serie : null;
@@ -343,7 +343,7 @@ class NarracionController extends Controller
         $capitulosBeta = $this->narracionesBeta($request);
         $anticipados = ($serieBeta || $capitulosBeta)
             ? (SerieOrden::cadenas()->get($narracion->serie_id)['capitulos'] ?? collect())
-                ->filter(fn ($c) => $c->estado === 'promocion' && $c->permiso_lectura !== 'privado'
+                ->filter(fn ($c) => in_array($c->estado, ['promocion', 'beta'], true) && $c->permiso_lectura !== 'privado'
                     && ($serieBeta || in_array($c->id, $capitulosBeta, true)))->values()
             : collect();
 
@@ -368,7 +368,7 @@ class NarracionController extends Controller
 
         // Visitantes: publicado + promocion. El admin también puede previsualizar borradores.
         $narracion = Narracion::where('slug', $slug)
-            ->when(! $esAdmin, fn ($query) => $query->visible(false))
+            ->when(! $esAdmin, fn ($query) => $query->where(fn ($q) => $q->visible(false)->orWhere('estado', 'beta')))
             ->first();
 
         if (! $narracion) {
@@ -381,14 +381,19 @@ class NarracionController extends Controller
             abort(404);
         }
 
-        if (! in_array($narracion->estado, ['publicado', 'promocion'], true)) {
-            $this->autorizarEdicion($narracion);
-        }
-
         $esBeta = ! $esAdmin
-            && $narracion->estado === 'promocion'
+            && in_array($narracion->estado, ['promocion', 'beta'], true)
             && $narracion->permiso_lectura !== 'privado'
             && $this->esLectorBeta($request, $narracion);
+
+        // Estado «beta»: solo admin/editor y lectores beta; para el resto no existe
+        if ($narracion->estado === 'beta' && ! $esAdmin && ! $esBeta) {
+            abort(404);
+        }
+
+        if (! in_array($narracion->estado, ['publicado', 'promocion'], true) && ! $esBeta) {
+            $this->autorizarEdicion($narracion);
+        }
 
         if (! $esAdmin && ! $esBeta && in_array($narracion->id, SerieOrden::ocultasPorAvance(), true)) {
             abort(404);
@@ -420,16 +425,26 @@ class NarracionController extends Controller
 
         $serie = $this->datosSerie($request, $narracion, $esAdmin || $esBeta);
 
+        // Notas privadas de lectores beta: el lector ve las suyas; admin y autor ven todas
+        $notasBeta = collect();
+        $notasParaAutor = false;
+        if ($esBeta && $subscriber) {
+            $notasBeta = $narracion->notasBeta()->where('subscriber_id', $subscriber->id)->oldest()->get();
+        } elseif ($esAdmin && (auth()->user()->isAdmin() || (int) $narracion->user_id === auth()->id())) {
+            $notasBeta = $narracion->notasBeta()->with('subscriber')->oldest()->get();
+            $notasParaAutor = true;
+        }
+
         // Lector beta: ve el texto de los capítulos en promoción de su serie (no cuenta como lectura)
         if ($esBeta) {
             return view('narraciones.show-literario',
-                array_merge(compact('narracion', 'esAdmin', 'esBeta', 'esSubscriptor', 'esFutura', 'subscriber', 'comentarios', 'miComentario'), $serie));
+                array_merge(compact('narracion', 'esAdmin', 'esBeta', 'esSubscriptor', 'esFutura', 'subscriber', 'comentarios', 'miComentario', 'notasBeta', 'notasParaAutor'), $serie));
         }
 
         // Admin ve todo sin restricciones
         if ($esAdmin) {
             return view('narraciones.show-literario',
-                array_merge(compact('narracion', 'esAdmin', 'esSubscriptor', 'esFutura', 'subscriber', 'comentarios', 'miComentario'), $serie));
+                array_merge(compact('narracion', 'esAdmin', 'esSubscriptor', 'esFutura', 'subscriber', 'comentarios', 'miComentario', 'notasBeta', 'notasParaAutor'), $serie));
         }
 
         // Privadas: nunca accesibles públicamente
@@ -916,7 +931,7 @@ class NarracionController extends Controller
             'titulo' => 'required|string|max:255',
             'contenido' => 'required',
             'fecha_publicacion' => 'required|date',
-            'estado' => 'required|in:borrador,publicado,promocion',
+            'estado' => 'required|in:borrador,publicado,promocion,beta',
             'orden' => 'nullable|integer|in:0,1000',
             'after_id' => ['nullable', 'integer', 'exists:narracions,id', 'unique:narracions,after_id'],
             'sinopsis' => 'nullable|string|max:1500',
@@ -987,7 +1002,7 @@ class NarracionController extends Controller
             'titulo' => 'required|string|max:255',
             'contenido' => 'required',
             'fecha_publicacion' => 'required|date',
-            'estado' => 'required|in:borrador,publicado,promocion',
+            'estado' => 'required|in:borrador,publicado,promocion,beta',
             'orden' => 'nullable|integer|in:0,1000',
             'after_id' => ['nullable', 'integer', 'exists:narracions,id', Rule::unique('narracions', 'after_id')->ignore($narracion->id)],
             'sinopsis' => 'nullable|string|max:1500',
@@ -1064,7 +1079,7 @@ class NarracionController extends Controller
         $request->validate([
             'ids' => 'required|array|min:1',
             'ids.*' => 'integer',
-            'action' => 'required|in:estado:publicado,estado:promocion,estado:borrador,destacada:1000,destacada:0,permiso:publico,permiso:seguidores,delete',
+            'action' => 'required|in:estado:publicado,estado:promocion,estado:borrador,estado:beta,destacada:1000,destacada:0,permiso:publico,permiso:seguidores,delete',
         ]);
 
         $user = auth()->user();
