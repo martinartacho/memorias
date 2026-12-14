@@ -425,16 +425,26 @@ class NarracionController extends Controller
 
         $serie = $this->datosSerie($request, $narracion, $esAdmin || $esBeta);
 
+        // Notas privadas de lectores beta: el lector ve las suyas; admin y autor ven todas
+        $notasBeta = collect();
+        $notasParaAutor = false;
+        if ($esBeta && $subscriber) {
+            $notasBeta = $narracion->notasBeta()->where('subscriber_id', $subscriber->id)->oldest()->get();
+        } elseif ($esAdmin && (auth()->user()->isAdmin() || (int) $narracion->user_id === auth()->id())) {
+            $notasBeta = $narracion->notasBeta()->with('subscriber')->oldest()->get();
+            $notasParaAutor = true;
+        }
+
         // Lector beta: ve el texto de los capítulos en promoción de su serie (no cuenta como lectura)
         if ($esBeta) {
             return view('narraciones.show-literario',
-                array_merge(compact('narracion', 'esAdmin', 'esBeta', 'esSubscriptor', 'esFutura', 'subscriber', 'comentarios', 'miComentario'), $serie));
+                array_merge(compact('narracion', 'esAdmin', 'esBeta', 'esSubscriptor', 'esFutura', 'subscriber', 'comentarios', 'miComentario', 'notasBeta', 'notasParaAutor'), $serie));
         }
 
         // Admin ve todo sin restricciones
         if ($esAdmin) {
             return view('narraciones.show-literario',
-                array_merge(compact('narracion', 'esAdmin', 'esSubscriptor', 'esFutura', 'subscriber', 'comentarios', 'miComentario'), $serie));
+                array_merge(compact('narracion', 'esAdmin', 'esSubscriptor', 'esFutura', 'subscriber', 'comentarios', 'miComentario', 'notasBeta', 'notasParaAutor'), $serie));
         }
 
         // Privadas: nunca accesibles públicamente

@@ -693,6 +693,8 @@
     </div>
   </div>
 
+  @include('narraciones._notas-beta')
+
   {{-- ── COMENTARIOS ── --}}
   @if(!$esFutura)
   <div id="comentarios" style="max-width:720px; margin:3rem auto 0; padding:0 1.5rem;">

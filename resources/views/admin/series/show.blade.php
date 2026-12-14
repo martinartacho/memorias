@@ -52,6 +52,8 @@
         <span class="drag-handle">@if($movil)<i class="bi bi-grip-vertical"></i>@endif</span>
         <span class="cap-pos">{{ str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT) }}</span>
         <span style="flex:1; font-family:var(--serif); font-size:1rem; line-height:1.4;">{{ $cap->titulo }}</span>
+        @php $pend = ($notas[$cap->id] ?? collect())->where('resuelta', false)->count(); @endphp
+        @if($pend)<a href="#notas-{{ $cap->id }}" title="Notas pendientes" style="font-family:var(--sans); font-size:0.65rem; color:var(--accent); white-space:nowrap;"><i class="bi bi-chat-square-text"></i> {{ $pend }}</a>@endif
         <span class="cap-badge b-{{ $cap->estado }}">{{ $cap->estado === 'promocion' ? 'Promoción' : ucfirst($cap->estado) }}</span>
         <span class="cap-fecha" style="font-family:var(--sans); font-size:0.7rem; color:var(--ink-muted); white-space:nowrap;">{{ $cap->fecha_publicacion->translatedFormat('j M Y') }}</span>
         <a href="{{ route('admin.narraciones.edit', $cap->slug) }}" title="Editar" style="color:var(--accent);"><i class="bi bi-pencil"></i></a>
@@ -68,6 +70,32 @@
       Serie sin orden: los capítulos se listan por fecha de publicación.
     @endif
   </p>
+
+  {{-- Notas de lectores beta --}}
+  @if($notas->isNotEmpty())
+    <div style="background:#fff; border:1px solid var(--parchment-dark); padding:1.25rem 1.5rem; margin-bottom:1rem;">
+      <div style="font-family:var(--sans); font-size:0.65rem; letter-spacing:0.15em; text-transform:uppercase; color:var(--ink-muted); margin-bottom:0.75rem;"><i class="bi bi-chat-square-text"></i> Notas de lectores beta</div>
+      @foreach($capitulos as $cap)
+        @if(isset($notas[$cap->id]))
+          <div id="notas-{{ $cap->id }}" style="margin-bottom:1rem;">
+            <a href="{{ route('narraciones.show', $cap->slug) }}#notas-beta" style="font-family:var(--serif); font-size:1rem; color:var(--ink);">{{ $cap->titulo }}</a>
+            @foreach($notas[$cap->id] as $nota)
+              <div style="border-left:2px solid var(--parchment-dark); padding:0.4rem 0 0.4rem 0.8rem; margin:0.4rem 0; {{ $nota->resuelta ? 'opacity:0.55;' : '' }}">
+                <div style="font-family:var(--sans); font-size:0.65rem; color:var(--ink-muted); display:flex; justify-content:space-between; gap:1rem; flex-wrap:wrap;">
+                  <span>{{ $esAdmin ? $nota->subscriber?->email : 'Lector '.$nota->subscriber_id }} · {{ $nota->created_at->translatedFormat('j M Y') }}@if($nota->resuelta) · <strong style="color:#166534;">Resuelta</strong>@endif</span>
+                  <form method="POST" action="{{ route('admin.notas-beta.resolver', $nota) }}" style="display:inline;">
+                    @csrf @method('PATCH')
+                    <button type="submit" style="background:none; border:none; cursor:pointer; color:var(--accent); font-size:0.65rem; padding:0;">{{ $nota->resuelta ? 'Marcar como pendiente' : 'Marcar como resuelta' }}</button>
+                  </form>
+                </div>
+                <div style="font-family:var(--serif); font-size:0.95rem; line-height:1.55; white-space:pre-line;">{{ $nota->contenido }}</div>
+              </div>
+            @endforeach
+          </div>
+        @endif
+      @endforeach
+    </div>
+  @endif
 
   {{-- Lectores beta (solo admin) --}}
   @if($esAdmin)

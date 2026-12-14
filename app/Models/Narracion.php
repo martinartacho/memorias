@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 class Narracion extends Model
@@ -33,6 +34,11 @@ class Narracion extends Model
         'fecha_publicacion' => 'date',
         'pide_valoracion' => 'boolean',
     ];
+
+    public function notasBeta(): HasMany
+    {
+        return $this->hasMany(NotaBeta::class);
+    }
 
     /** Suscriptores que leen esta narración antes de su publicación (lector beta de un solo texto). */
     public function lectoresBeta(): BelongsToMany
