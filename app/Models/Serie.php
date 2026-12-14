@@ -24,6 +24,6 @@ class Serie extends Model
     /** Suscriptores que leen los capítulos de esta serie antes de su publicación. */
     public function lectoresBeta(): BelongsToMany
     {
-        return $this->belongsToMany(Subscriber::class, 'serie_lector_beta')->withTimestamps();
+        return $this->belongsToMany(Subscriber::class, 'serie_lector_beta')->withPivot('caduca_el')->withTimestamps();
     }
 }

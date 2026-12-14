@@ -48,7 +48,7 @@ class NarracionController extends Controller
     {
         $s = $this->suscriptorVerificado($request);
 
-        return $s ? DB::table('serie_lector_beta')->where('subscriber_id', $s->id)->pluck('serie_id')->map(fn ($id) => (int) $id)->all() : [];
+        return $s ? DB::table('serie_lector_beta')->where('subscriber_id', $s->id)->where(fn ($q) => $q->whereNull('caduca_el')->orWhere('caduca_el', '>', now()))->pluck('serie_id')->map(fn ($id) => (int) $id)->all() : [];
     }
 
     /** @return array<int, int> ids de las narraciones de las que este suscriptor es lector beta */
@@ -56,7 +56,7 @@ class NarracionController extends Controller
     {
         $s = $this->suscriptorVerificado($request);
 
-        return $s ? DB::table('narracion_lector_beta')->where('subscriber_id', $s->id)->pluck('narracion_id')->map(fn ($id) => (int) $id)->all() : [];
+        return $s ? DB::table('narracion_lector_beta')->where('subscriber_id', $s->id)->where(fn ($q) => $q->whereNull('caduca_el')->orWhere('caduca_el', '>', now()))->pluck('narracion_id')->map(fn ($id) => (int) $id)->all() : [];
     }
 
     /** Lector beta de esta narración: de toda su serie o solo de ella. */

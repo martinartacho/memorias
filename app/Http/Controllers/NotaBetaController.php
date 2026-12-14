@@ -70,11 +70,7 @@ class NotaBetaController extends Controller
 
         abort_unless($lector !== null, 403);
         abort_unless(in_array($narracion->estado, ['promocion', 'beta'], true) && $narracion->permiso_lectura !== 'privado', 403);
-        abort_unless(
-            $narracion->lectoresBeta()->whereKey($lector->id)->exists()
-            || ($narracion->serie && $narracion->serie->lectoresBeta()->whereKey($lector->id)->exists()),
-            403
-        );
+        abort_unless($narracion->leeComoBeta($lector->id), 403);
 
         return $lector;
     }

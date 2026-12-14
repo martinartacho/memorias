@@ -25,7 +25,7 @@ class DashboardController extends Controller
                 'borradores' => Narracion::where('estado', 'borrador')->count(),
                 'usuarios'   => \App\Models\User::count(),
             ];
-            $suscriptores = Subscriber::orderByRaw('verified_at IS NULL DESC, created_at DESC')->get();
+            $suscriptores = Subscriber::suscriptores()->orderByRaw('verified_at IS NULL DESC, created_at DESC')->get();
 
         } elseif ($user->isEditor()) {
             $q = fn() => Narracion::where('user_id', $user->id);
@@ -35,7 +35,7 @@ class DashboardController extends Controller
                 'promocion'  => $q()->where('estado', 'promocion')->count(),
                 'borradores' => $q()->where('estado', 'borrador')->count(),
             ];
-            $suscriptores = Subscriber::orderByRaw('verified_at IS NULL DESC, created_at DESC')->get();
+            $suscriptores = Subscriber::suscriptores()->orderByRaw('verified_at IS NULL DESC, created_at DESC')->get();
 
         } else {
             $base = fn() => Narracion::visible()
@@ -78,7 +78,7 @@ class DashboardController extends Controller
             // Subscriptors recents (sols admin)
             $subscriptorsRecents = collect();
             if ($user->isAdmin()) {
-                $subscriptorsRecents = Subscriber::orderBy('created_at', 'desc')
+                $subscriptorsRecents = Subscriber::suscriptores()->orderBy('created_at', 'desc')
                     ->limit(10)
                     ->get()
                     ->map(fn($s) => [

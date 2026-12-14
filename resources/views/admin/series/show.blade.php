@@ -108,7 +108,9 @@
       @php $hayLectores = $lectoresBeta->isNotEmpty() || $porCapitulo->isNotEmpty(); @endphp
       @foreach($lectoresBeta as $lector)
         @include('admin.series._fila-beta', [
-          'email' => $lector->email, 'alcance' => 'Toda la serie', 'enlace' => $enlaces[$lector->id],
+          'email' => $lector->email, 'nombre' => $lector->nombre, 'soloBeta' => $lector->solo_beta, 'caduca' => $lector->pivot->caduca_el,
+          'urlBorrar' => $lector->solo_beta ? route('admin.lectores-beta.borrar', $lector) : null,
+          'alcance' => 'Toda la serie', 'enlace' => $enlaces[$lector->id],
           'urlEnviar' => route('admin.series.beta.send', [$serie, $lector]),
           'urlQuitar' => route('admin.series.beta.remove', [$serie, $lector]),
         ])
@@ -116,7 +118,9 @@
       @foreach($porCapitulo as $narracionId => $lectores)
         @foreach($lectores as $lector)
           @include('admin.series._fila-beta', [
-            'email' => $lector->email, 'alcance' => 'Solo: '.$capitulos->firstWhere('id', $narracionId)->titulo,
+            'email' => $lector->email, 'nombre' => $lector->nombre, 'soloBeta' => $lector->solo_beta, 'caduca' => $lector->pivot->caduca_el,
+            'urlBorrar' => $lector->solo_beta ? route('admin.lectores-beta.borrar', $lector) : null,
+            'alcance' => 'Solo: '.$capitulos->firstWhere('id', $narracionId)->titulo,
             'enlace' => $enlacesCapitulo[$narracionId][$lector->id],
             'urlEnviar' => route('admin.narraciones.beta.send', [$narracionId, $lector]),
             'urlQuitar' => route('admin.narraciones.beta.remove', [$narracionId, $lector]),
@@ -133,7 +137,7 @@
           <select name="subscriber_id" required style="flex:1; min-width:13rem; padding:0.45rem 0.6rem; border:1px solid var(--parchment-dark); font-family:var(--sans); font-size:0.8rem;">
             <option value="">Elige un suscriptor…</option>
             @foreach($candidatos as $c)
-              <option value="{{ $c->id }}">{{ $c->email }}</option>
+              <option value="{{ $c->id }}">{{ $c->email }}{{ filled($c->nombre) ? ' · '.$c->nombre : '' }}{{ $c->solo_beta ? ' (solo beta)' : '' }}</option>
             @endforeach
           </select>
           <select name="narracion_id" style="flex:1; min-width:13rem; padding:0.45rem 0.6rem; border:1px solid var(--parchment-dark); font-family:var(--sans); font-size:0.8rem;">
@@ -142,9 +146,29 @@
               <option value="{{ $cap->id }}">Solo: {{ $cap->titulo }}</option>
             @endforeach
           </select>
+          <input type="text" name="nombre" maxlength="80" placeholder="Nombre (opcional)" style="min-width:10rem; padding:0.45rem 0.6rem; border:1px solid var(--parchment-dark); font-family:var(--sans); font-size:0.8rem;">
           <button type="submit" class="read-more" style="background:none; border:none; cursor:pointer;">Añadir</button>
         </form>
       @endif
+
+      <div style="margin-top:1.25rem; padding-top:1rem; border-top:1px solid var(--parchment-dark);">
+        <div style="font-family:var(--sans); font-size:0.65rem; letter-spacing:0.12em; text-transform:uppercase; color:var(--ink-muted); margin-bottom:0.3rem;">Invitar por correo (sin ser suscriptor)</div>
+        <p style="font-family:var(--sans); font-size:0.7rem; color:var(--ink-muted); line-height:1.6; margin-bottom:0.6rem;">
+          Se le envía la invitación al momento. Queda como «solo beta»: no recibe avisos ni novedades, solo lee lo que le asignes. Después puedes borrarlo.
+        </p>
+        <form method="POST" action="{{ route('admin.series.beta.invite', $serie) }}" style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+          @csrf
+          <input type="email" name="email" required maxlength="255" placeholder="correo@ejemplo.com" style="flex:1; min-width:13rem; padding:0.45rem 0.6rem; border:1px solid var(--parchment-dark); font-family:var(--sans); font-size:0.8rem;">
+          <input type="text" name="nombre" maxlength="80" placeholder="Nombre" style="min-width:9rem; padding:0.45rem 0.6rem; border:1px solid var(--parchment-dark); font-family:var(--sans); font-size:0.8rem;">
+          <select name="narracion_id" style="min-width:12rem; padding:0.45rem 0.6rem; border:1px solid var(--parchment-dark); font-family:var(--sans); font-size:0.8rem;">
+            <option value="">Toda la serie</option>
+            @foreach($capitulos->whereIn('estado', ['promocion', 'beta']) as $cap)
+              <option value="{{ $cap->id }}">Solo: {{ $cap->titulo }}</option>
+            @endforeach
+          </select>
+          <button type="submit" class="read-more" style="background:none; border:none; cursor:pointer;"><i class="bi bi-envelope"></i> Invitar y enviar</button>
+        </form>
+      </div>
     </div>
   @endif
 

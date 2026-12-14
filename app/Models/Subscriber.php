@@ -9,13 +9,22 @@ class Subscriber extends Model
 {
     protected $fillable = [
         'email',
+        'nombre',
         'token',
         'verified_at',
+        'solo_beta',
     ];
 
     protected $casts = [
         'verified_at' => 'datetime',
+        'solo_beta' => 'boolean',
     ];
+
+    /** Suscriptores de verdad: excluye a los invitados solo como lectores beta. */
+    public function scopeSuscriptores($query)
+    {
+        return $query->where('solo_beta', false);
+    }
 
     public function comments()
     {
