@@ -182,4 +182,27 @@ class InvitacionesBetaTest extends TestCase
             ->assertSee('Caducada el')
             ->assertSee('Invitar por correo');
     }
+
+    public function test_se_anota_la_primera_y_la_ultima_entrada_del_lector_beta(): void
+    {
+        $s = Subscriber::create(['email' => 'e@example.com', 'token' => 'te', 'verified_at' => now(), 'solo_beta' => true]);
+        $this->serie->lectoresBeta()->attach($s->id, ['caduca_el' => now()->addDays(10)]);
+
+        $this->actingAs($this->admin)->get(route('admin.series.show', $this->serie))->assertSee('Aún no ha entrado');
+        auth()->logout();
+
+        $this->get(route('suscripcion.acceder', ['token' => 'te', 'redirect' => 'cap-1']))->assertRedirect();
+        $primera = $s->fresh()->primer_acceso_at;
+        $this->assertNotNull($primera);
+
+        Carbon::setTestNow(now()->addHour());
+        $this->withCookie('subscriber_token', 'te')->get(route('narraciones.show', 'cap-1'))->assertOk();
+
+        $s->refresh();
+        $this->assertTrue($s->primer_acceso_at->equalTo($primera));
+        $this->assertTrue($s->ultimo_acceso_at->gt($primera));
+
+        $this->actingAs($this->admin)->get(route('admin.series.show', $this->serie))->assertSee('Entró el')->assertDontSee('Aún no ha entrado');
+        Carbon::setTestNow();
+    }
 }

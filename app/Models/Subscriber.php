@@ -13,12 +13,29 @@ class Subscriber extends Model
         'token',
         'verified_at',
         'solo_beta',
+        'primer_acceso_at',
+        'ultimo_acceso_at',
     ];
 
     protected $casts = [
         'verified_at' => 'datetime',
         'solo_beta' => 'boolean',
+        'primer_acceso_at' => 'datetime',
+        'ultimo_acceso_at' => 'datetime',
     ];
+
+    /** Anota que ha entrado: la primera vez y la última (como mucho una vez cada 10 minutos). */
+    public function registrarAcceso(): void
+    {
+        if ($this->ultimo_acceso_at !== null && $this->ultimo_acceso_at->gt(now()->subMinutes(10))) {
+            return;
+        }
+
+        $this->forceFill([
+            'primer_acceso_at' => $this->primer_acceso_at ?? now(),
+            'ultimo_acceso_at' => now(),
+        ])->saveQuietly();
+    }
 
     /** Suscriptores de verdad: excluye a los invitados solo como lectores beta. */
     public function scopeSuscriptores($query)
@@ -28,7 +45,7 @@ class Subscriber extends Model
 
     public function comments()
     {
-        return $this->hasMany(\App\Models\NarracionComment::class);
+        return $this->hasMany(NarracionComment::class);
     }
 
     public function isVerified(): bool
@@ -46,7 +63,9 @@ class Subscriber extends Model
      */
     public static function tokenIsValid(?string $token): bool
     {
-        if (!$token) return false;
+        if (! $token) {
+            return false;
+        }
 
         return static::where('token', $token)
             ->whereNotNull('verified_at')
