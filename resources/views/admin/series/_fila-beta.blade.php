@@ -10,6 +10,13 @@
       @else
         · Sin caducidad
       @endif
+      <span style="display:block; margin-top:0.15rem; text-transform:none; letter-spacing:0; font-size:0.7rem;">
+        @if(! empty($primerAcceso))
+          Entró el {{ \Illuminate\Support\Carbon::parse($primerAcceso)->translatedFormat('j M Y, H:i') }}@if(! empty($ultimoAcceso) && \Illuminate\Support\Carbon::parse($ultimoAcceso)->format('Y-m-d H') !== \Illuminate\Support\Carbon::parse($primerAcceso)->format('Y-m-d H')) · último acceso {{ \Illuminate\Support\Carbon::parse($ultimoAcceso)->translatedFormat('j M Y, H:i') }}@endif
+        @else
+          Aún no ha entrado
+        @endif
+      </span>
     </span>
   </span>
   <span style="display:flex; gap:1rem; align-items:center;">

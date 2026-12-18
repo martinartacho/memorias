@@ -108,7 +108,7 @@
       @php $hayLectores = $lectoresBeta->isNotEmpty() || $porCapitulo->isNotEmpty(); @endphp
       @foreach($lectoresBeta as $lector)
         @include('admin.series._fila-beta', [
-          'email' => $lector->email, 'nombre' => $lector->nombre, 'soloBeta' => $lector->solo_beta, 'caduca' => $lector->pivot->caduca_el,
+          'email' => $lector->email, 'nombre' => $lector->nombre, 'soloBeta' => $lector->solo_beta, 'caduca' => $lector->pivot->caduca_el, 'primerAcceso' => $lector->primer_acceso_at, 'ultimoAcceso' => $lector->ultimo_acceso_at,
           'urlBorrar' => $lector->solo_beta ? route('admin.lectores-beta.borrar', $lector) : null,
           'alcance' => 'Toda la serie', 'enlace' => $enlaces[$lector->id],
           'urlEnviar' => route('admin.series.beta.send', [$serie, $lector]),
@@ -118,7 +118,7 @@
       @foreach($porCapitulo as $narracionId => $lectores)
         @foreach($lectores as $lector)
           @include('admin.series._fila-beta', [
-            'email' => $lector->email, 'nombre' => $lector->nombre, 'soloBeta' => $lector->solo_beta, 'caduca' => $lector->pivot->caduca_el,
+            'email' => $lector->email, 'nombre' => $lector->nombre, 'soloBeta' => $lector->solo_beta, 'caduca' => $lector->pivot->caduca_el, 'primerAcceso' => $lector->primer_acceso_at, 'ultimoAcceso' => $lector->ultimo_acceso_at,
             'urlBorrar' => $lector->solo_beta ? route('admin.lectores-beta.borrar', $lector) : null,
             'alcance' => 'Solo: '.$capitulos->firstWhere('id', $narracionId)->titulo,
             'enlace' => $enlacesCapitulo[$narracionId][$lector->id],

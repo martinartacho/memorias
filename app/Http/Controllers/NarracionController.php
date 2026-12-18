@@ -386,6 +386,10 @@ class NarracionController extends Controller
             && $narracion->permiso_lectura !== 'privado'
             && $this->esLectorBeta($request, $narracion);
 
+        if ($esBeta) {
+            $this->suscriptorVerificado($request)?->registrarAcceso();
+        }
+
         // Estado «beta»: solo admin/editor y lectores beta; para el resto no existe
         if ($narracion->estado === 'beta' && ! $esAdmin && ! $esBeta) {
             abort(404);

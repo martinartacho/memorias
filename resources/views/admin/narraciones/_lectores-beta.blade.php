@@ -9,7 +9,7 @@
   </p>
   @forelse($lectoresBeta as $lector)
     @include('admin.series._fila-beta', [
-      'email' => $lector->email, 'nombre' => $lector->nombre, 'soloBeta' => $lector->solo_beta, 'caduca' => $lector->pivot->caduca_el, 'alcance' => 'Solo este texto',
+      'email' => $lector->email, 'nombre' => $lector->nombre, 'soloBeta' => $lector->solo_beta, 'caduca' => $lector->pivot->caduca_el, 'primerAcceso' => $lector->primer_acceso_at, 'ultimoAcceso' => $lector->ultimo_acceso_at, 'alcance' => 'Solo este texto',
       'enlace' => \App\Support\EnlaceBeta::narracion($narracion, $lector),
       'urlEnviar' => route('admin.narraciones.beta.send', [$narracion->id, $lector]),
       'urlQuitar' => route('admin.narraciones.beta.remove', [$narracion->id, $lector]),

@@ -20,6 +20,7 @@ class SubscriberController extends Controller
         if ($request->slug) {
             $narracion = Narracion::where('slug', $request->slug)->publicado()->first();
         }
+
         return view('suscripcion.form', compact('narracion'));
     }
 
@@ -34,10 +35,10 @@ class SubscriberController extends Controller
             'email' => ['required', 'email', 'max:255'],
         ], [
             'email.required' => 'El correo electrónico es obligatorio.',
-            'email.email'    => 'Introduce un correo electrónico válido.',
+            'email.email' => 'Introduce un correo electrónico válido.',
         ]);
 
-        $slug      = $request->input('slug');
+        $slug = $request->input('slug');
         $narracion = $slug ? Narracion::where('slug', $slug)->publicado()->first() : null;
 
         $subscriber = Subscriber::firstOrCreate(
@@ -46,21 +47,21 @@ class SubscriberController extends Controller
         );
 
         // Si el token es antiguo o no tiene, regenerar
-        if (!$subscriber->token) {
+        if (! $subscriber->token) {
             $subscriber->token = Subscriber::generateToken();
             $subscriber->save();
         }
 
         Mail::to($subscriber->email)->send(
             new SubscriberMagicLink(
-                subscriber:      $subscriber,
-                redirectSlug:    $slug,
+                subscriber: $subscriber,
+                redirectSlug: $slug,
                 narracionTitulo: $narracion?->titulo,
             )
         );
 
         return view('suscripcion.enviada', [
-            'email'    => $subscriber->email,
+            'email' => $subscriber->email,
             'narracion' => $narracion,
         ]);
     }
@@ -74,17 +75,19 @@ class SubscriberController extends Controller
         $subscriber = Subscriber::where('token', $token)->firstOrFail();
 
         // Marcar como verificado si aún no lo está
-        if (!$subscriber->isVerified()) {
+        if (! $subscriber->isVerified()) {
             $subscriber->verified_at = now();
             $subscriber->save();
         }
 
+        $subscriber->registrarAcceso();
+
         $cookie = cookie(
-            name:     'subscriber_token',
-            value:    $subscriber->token,
-            minutes:  60 * 24 * 365, // 1 año
-            path:     '/',
-            secure:   $request->isSecure(),
+            name: 'subscriber_token',
+            value: $subscriber->token,
+            minutes: 60 * 24 * 365, // 1 año
+            path: '/',
+            secure: $request->isSecure(),
             httpOnly: true,
             sameSite: 'Lax',
         );
@@ -114,6 +117,7 @@ class SubscriberController extends Controller
     public function showBaja(string $token)
     {
         $subscriber = Subscriber::where('token', $token)->firstOrFail();
+
         return view('suscripcion.baja', compact('subscriber'));
     }
 
