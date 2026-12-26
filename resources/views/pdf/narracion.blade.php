@@ -91,8 +91,6 @@
     <div class="doc-site">{{ __('site.name') }} &nbsp;·&nbsp; {{ __('site.subtitle') }}</div>
     <div class="doc-title">{{ $narracion->titulo }}</div>
     <div class="doc-meta">
-      {{ $narracion->fecha_publicacion->translatedFormat('j \d\e F \d\e Y') }}
-      &nbsp;·&nbsp;
       {{ $narracion->palabra_count }} palabras
     </div>
     <hr class="doc-divider">

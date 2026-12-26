@@ -485,6 +485,28 @@ class SeriePertenenciaTest extends TestCase
         $this->get(route('narraciones.serie', $uno->slug))->assertOk()->assertSee('qr-solo-pc', false);
     }
 
+    public function test_el_libro_no_muestra_la_fecha_ni_repite_el_titulo_del_capitulo(): void
+    {
+        $serie = Serie::create(['titulo' => 'Retratos', 'ordenada' => false]);
+        $uno = $this->narracion('Retrato uno', [
+            'serie_id' => $serie->id,
+            'fecha_publicacion' => now()->subDays(5),
+            'contenido' => '<span id="docs-x"><h1 dir="ltr" style="margin:0">RETRATO —uno</h1><p>Cuerpo del uno</p></span>',
+        ]);
+        $this->narracion('Retrato dos', ['serie_id' => $serie->id, 'contenido' => '<h2>Otro título</h2><p>Cuerpo del dos</p>']);
+
+        $zip = $this->abrirEpub($this->actingAs($this->admin)->get(route('narraciones.serie.epub', $uno->slug))->assertOk());
+        $cap1 = $zip->getFromName('OEBPS/text/cap1.xhtml');
+        $cap2 = $zip->getFromName('OEBPS/text/cap2.xhtml');
+
+        $this->assertStringNotContainsString(now()->subDays(5)->translatedFormat('Y'), strip_tags($cap1));
+        $this->assertStringNotContainsString('class="fecha"', $cap1);
+        $this->assertSame(1, substr_count($cap1, '<h1'));
+        $this->assertStringNotContainsString('RETRATO —uno', $cap1);
+        $this->assertStringContainsString('Cuerpo del uno', $cap1);
+        $this->assertStringContainsString('Otro título', $cap2);
+    }
+
     public function test_las_imagenes_subidas_desde_el_editor_van_dentro_del_libro(): void
     {
         $dir = storage_path('app/public/narraciones/images');
