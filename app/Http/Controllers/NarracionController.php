@@ -260,7 +260,7 @@ class NarracionController extends Controller
 
             return $this->presentacionDeSerie($capitulos->first()) + [
                 'serie_id' => $serieId,
-                'qrSvg' => $libroCompleto ? QrSvg::svg(route('narraciones.serie.epub', $capitulos->first()->slug), 120) : null,
+                'qrSvg' => $libroCompleto ? QrSvg::svg(route('narraciones.serie.epub', [$capitulos->first()->slug, 'qr' => 1]), 120) : null,
                 'primero' => $capitulos->first(),
                 'ids' => $cadena['capitulos']->pluck('id')->all(),
                 'capitulos' => $capitulos,
@@ -368,7 +368,7 @@ class NarracionController extends Controller
             'esSubscriptor' => $esSubscriptor,
             'esAdmin' => $esAdmin,
             'libroCompleto' => $libroCompleto = SerieOrden::capitulosSiCompleta($narracion->serie_id) !== null,
-            'qrSvg' => $libroCompleto ? QrSvg::svg(route('narraciones.serie.epub', $primero->slug), 180) : null,
+            'qrSvg' => $libroCompleto ? QrSvg::svg(route('narraciones.serie.epub', [$primero->slug, 'qr' => 1]), 180) : null,
         ]);
     }
 
@@ -390,7 +390,7 @@ class NarracionController extends Controller
         return view('narraciones.serie-qr', $this->presentacionDeSerie($primero) + [
             'capitulosN' => $completa->count(),
             'enlace' => $enlace,
-            'qrSvg' => QrSvg::svg($enlace, 360),
+            'qrSvg' => QrSvg::svg(route('narraciones.serie.epub', [$primero->slug, 'qr' => 1]), 360),
             'urlSerie' => route('narraciones.serie', $primero->slug),
         ]);
     }
@@ -579,6 +579,16 @@ class NarracionController extends Controller
             'titulo' => trim((string) preg_replace('/^.*?Cap[ií]tulo\s*\d+\s*[—–-]\s*/iu', '', $siguiente->titulo)) ?: $siguiente->titulo,
             'fecha' => $siguiente->fecha_publicacion->translatedFormat('j \d\e F'),
         ] : null;
+
+        if (! $esAdmin) {
+            DB::table('serie_descargas')->insert([
+                'serie_id' => $narracion->serie_id,
+                'subscriber_id' => $this->suscriptorVerificado($request)?->id,
+                'completa' => $completa !== null,
+                'origen' => $request->boolean('qr') ? 'qr' : 'web',
+                'created_at' => now(),
+            ]);
+        }
 
         $ruta = (new EpubSerie)->generar($presentacion['tituloSerie'], $capitulos->first()->serie?->sinopsis ?: $capitulos->first()->sinopsis, $capitulos, $autor, __('site.name'), $email, url('/'), $proximo, [
             'serie' => route('narraciones.serie', $narracion->slug),

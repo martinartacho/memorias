@@ -7,8 +7,10 @@ use App\Models\Narracion;
 use App\Models\Serie;
 use App\Models\Subscriber;
 use App\Models\User;
+use App\Support\QrSvg;
 use App\Support\SerieOrden;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -387,6 +389,55 @@ class SeriePertenenciaTest extends TestCase
         $uno = $this->serieParaLibro();
         $this->get(route('narraciones.serie', $uno->slug))->assertOk()->assertSee(route('ayuda.libro'), false);
         $this->get('/series')->assertOk()->assertSee(route('ayuda.libro'), false);
+    }
+
+    public function test_las_descargas_del_libro_se_cuentan_con_su_origen_y_sin_visitantes_ni_admin(): void
+    {
+        $uno = $this->serieParaLibro();
+        $sub = Subscriber::create(['email' => 'lector@example.com', 'token' => 'tok123', 'verified_at' => now()]);
+
+        $this->get(route('narraciones.serie.epub', $uno->slug))->assertRedirect();
+        $this->assertSame(0, DB::table('serie_descargas')->count());
+
+        $this->withCookie('subscriber_token', $sub->token)->get(route('narraciones.serie.epub', $uno->slug))->assertOk();
+        $this->withCookie('subscriber_token', $sub->token)->get(route('narraciones.serie.epub', [$uno->slug, 'qr' => 1]))->assertOk();
+
+        $filas = DB::table('serie_descargas')->orderBy('id')->get();
+        $this->assertCount(2, $filas);
+        $this->assertSame(['web', 'qr'], $filas->pluck('origen')->all());
+        $this->assertSame([$sub->id, $sub->id], $filas->pluck('subscriber_id')->all());
+        $this->assertTrue((bool) $filas[0]->completa);
+
+        $this->actingAs($this->admin)->get(route('narraciones.serie.epub', $uno->slug))->assertOk();
+        $this->assertSame(2, DB::table('serie_descargas')->count());
+
+        $this->actingAs($this->admin)->get(route('admin.series.index'))->assertOk()
+            ->assertSee('2 descargas')->assertSee('1 persona distinta')->assertSee('1 desde el QR');
+    }
+
+    public function test_el_qr_de_la_serie_lleva_el_origen_qr(): void
+    {
+        $uno = $this->serieParaLibro();
+        $enlace = route('narraciones.serie.epub', [$uno->slug, 'qr' => 1]);
+
+        $svg = $this->get(route('narraciones.serie.qr', $uno->slug))->viewData('qrSvg');
+        $this->assertSame(QrSvg::svg($enlace, 360), $svg);
+    }
+
+    public function test_la_ficha_admin_de_la_serie_muestra_los_contadores_de_cada_capitulo(): void
+    {
+        $uno = $this->serieParaLibro();
+        $uno->forceFill(['count_read' => 7])->save();
+        DB::table('narracion_reactions')->insert([
+            ['narracion_id' => $uno->id, 'identifier' => 'a', 'tipo' => 'like'],
+            ['narracion_id' => $uno->id, 'identifier' => 'b', 'tipo' => 'like'],
+            ['narracion_id' => $uno->id, 'identifier' => 'c', 'tipo' => 'dislike'],
+        ]);
+
+        $respuesta = $this->actingAs($this->admin)->get(route('admin.series.show', $uno->serie_id))->assertOk();
+
+        $this->assertSame(['lecturas' => 7, 'likes' => 2, 'dislikes' => 1, 'comentarios' => 0], $respuesta->viewData('contadores')[$uno->id]);
+        $respuesta->assertSee('7 lecturas en total');
     }
 
     public function test_las_imagenes_subidas_desde_el_editor_van_dentro_del_libro(): void
