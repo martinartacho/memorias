@@ -38,7 +38,7 @@ class EpubSerie
         foreach ($capitulos->values() as $i => $cap) {
             $id = 'cap'.($i + 1);
             $paginas[] = ['id' => $id, 'file' => "text/$id.xhtml", 'titulo' => $cap->titulo];
-            $zip->addFromString("OEBPS/text/$id.xhtml", $this->capitulo($cap->titulo, $cap->fecha_publicacion->translatedFormat('j \d\e F \d\e Y'), $this->aXhtml((string) $cap->contenido)));
+            $zip->addFromString("OEBPS/text/$id.xhtml", $this->capitulo($cap->titulo, $this->aXhtml((string) $cap->contenido)));
         }
 
         $conFin = $proximo !== null || $enlaces !== [];
@@ -132,9 +132,21 @@ class EpubSerie
         return $this->pagina($titulo, $cuerpo);
     }
 
-    private function capitulo(string $titulo, string $fecha, string $contenido): string
+    private function capitulo(string $titulo, string $contenido): string
     {
-        return $this->pagina($titulo, '<section><h1>'.$this->e($titulo).'</h1><p class="fecha">'.$this->e($fecha).'</p>'.$contenido.'</section>');
+        return $this->pagina($titulo, '<section><h1>'.$this->e($titulo).'</h1>'.$this->sinTituloRepetido($titulo, $contenido).'</section>');
+    }
+
+    /** Si el texto ya empieza con el título del capítulo (como en los pegados desde Google Docs), se quita para no repetirlo. */
+    private function sinTituloRepetido(string $titulo, string $contenido): string
+    {
+        $limpio = fn (string $t) => mb_strtolower((string) preg_replace('/[^\p{L}\p{N}]+/u', '', html_entity_decode(strip_tags($t), ENT_QUOTES, 'UTF-8')));
+
+        if (preg_match('/^(\s*(?:<span[^>]*>\s*)*)<h[1-3][^>]*>(.*?)<\/h[1-3]>/is', $contenido, $m) && $limpio($m[2]) === $limpio($titulo)) {
+            return $m[1].ltrim(substr($contenido, strlen($m[0])));
+        }
+
+        return $contenido;
     }
 
     /** Última página: el siguiente capítulo pendiente (si lo hay) y dónde mirar si hay novedades. */
@@ -190,7 +202,7 @@ class EpubSerie
     {
         return "body { font-family: Georgia, serif; line-height: 1.6; margin: 1em; }\n"
             ."h1 { font-size: 1.6em; margin: 1em 0 0.3em; }\n"
-            .".fecha { color: #777; font-size: 0.85em; margin-bottom: 1.5em; }\n"
+            .""
             .".portada { text-align: center; margin-top: 20%; }\n"
             .".portada h1 { font-size: 2em; }\n"
             .".autor { font-style: italic; }\n"
