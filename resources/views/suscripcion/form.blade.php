@@ -45,6 +45,10 @@
         @csrf
         @if($narracion)
           <input type="hidden" name="slug" value="{{ $narracion->slug }}">
+          @if($libro ?? false)
+            <input type="hidden" name="libro" value="1">
+            @if($qr ?? false)<input type="hidden" name="qr" value="1">@endif
+          @endif
         @endif
 
         <div style="margin-bottom:1.25rem;">

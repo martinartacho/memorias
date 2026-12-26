@@ -10,11 +10,24 @@
     <div class="section-label">{{ $etiqueta }}</div>
     <div class="featured-number">{{ str_pad($primero->id, 2, '0', STR_PAD_LEFT) }}</div>
     @if($serie['qrSvg'] ?? null)
-      <a href="{{ route('narraciones.serie.qr', $primero->slug) }}" title="Libro completo: ver el código QR más grande" style="display:block; margin-top:1.25rem; text-decoration:none; color:var(--ink-muted);">
-        <span style="display:inline-block; line-height:0; background:#fff; padding:0.3rem;">{!! $serie['qrSvg'] !!}</span>
-        <span style="display:block; margin-top:0.4rem; font-family:var(--sans); font-size:0.58rem; letter-spacing:0.15em; text-transform:uppercase; line-height:1.5;">Libro completo<br>solo para suscriptores</span>
-      </a>
-      <a href="{{ route('ayuda.libro') }}" style="display:block; margin-top:0.4rem; font-family:var(--sans); font-size:0.58rem; letter-spacing:0.15em; text-transform:uppercase; color:var(--accent);"><i class="bi bi-question-circle"></i> ¿Cómo lo abro?</a>
+      @once
+        <style>
+          .libro-solo-movil { display:none; }
+          @media (max-width: 768px) { .qr-solo-pc { display:none !important; } .libro-solo-movil { display:block; } }
+        </style>
+      @endonce
+      <div class="libro-solo-movil" style="margin-top:1.25rem;">
+        <a href="{{ route('narraciones.serie.epub', $primero->slug) }}" style="display:inline-block; background:var(--ink); color:var(--parchment); font-family:var(--sans); font-size:0.62rem; letter-spacing:0.18em; text-transform:uppercase; padding:0.7rem 1.2rem; text-decoration:none;"><i class="bi bi-book"></i> Descargar el libro (EPUB)</a>
+        <span style="display:block; margin-top:0.4rem; font-family:var(--sans); font-size:0.58rem; letter-spacing:0.15em; text-transform:uppercase; color:var(--ink-muted); line-height:1.5;">Libro completo · solo para suscriptores</span>
+        <a href="{{ route('ayuda.libro') }}" style="display:block; margin-top:0.4rem; font-family:var(--sans); font-size:0.58rem; letter-spacing:0.15em; text-transform:uppercase; color:var(--accent);"><i class="bi bi-question-circle"></i> ¿Cómo lo abro?</a>
+      </div>
+      <div class="qr-solo-pc">
+        <a href="{{ route('narraciones.serie.qr', $primero->slug) }}" title="Libro completo: ver el código QR más grande" style="display:block; margin-top:1.25rem; text-decoration:none; color:var(--ink-muted);">
+          <span style="display:inline-block; line-height:0; background:#fff; padding:0.3rem;">{!! $serie['qrSvg'] !!}</span>
+          <span style="display:block; margin-top:0.4rem; font-family:var(--sans); font-size:0.58rem; letter-spacing:0.15em; text-transform:uppercase; line-height:1.5;">Libro completo<br>solo para suscriptores</span>
+        </a>
+        <a href="{{ route('ayuda.libro') }}" style="display:block; margin-top:0.4rem; font-family:var(--sans); font-size:0.58rem; letter-spacing:0.15em; text-transform:uppercase; color:var(--accent);"><i class="bi bi-question-circle"></i> ¿Cómo lo abro?</a>
+      </div>
     @endif
     <div class="featured-category">Serie · {{ $capsSerie->count() }} capítulos</div>
   </div>

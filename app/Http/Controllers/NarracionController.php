@@ -556,7 +556,7 @@ class NarracionController extends Controller
             ->firstOrFail();
 
         if (! $esAdmin && ! $this->esSubscritorVerificado($request)) {
-            return redirect()->route('suscripcion.form', ['slug' => $slug]);
+            return redirect()->route('suscripcion.form', array_filter(['slug' => $slug, 'libro' => 1, 'qr' => $request->boolean('qr') ? 1 : null]));
         }
 
         $completa = SerieOrden::capitulosSiCompleta($narracion->serie_id);

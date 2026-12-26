@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\NarracionPublicada;
+use App\Mail\SubscriberMagicLink;
 use App\Models\Narracion;
 use App\Models\Serie;
 use App\Models\Subscriber;
@@ -11,6 +12,7 @@ use App\Support\QrSvg;
 use App\Support\SerieOrden;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -310,7 +312,7 @@ class SeriePertenenciaTest extends TestCase
     {
         $uno = $this->serieParaLibro();
 
-        $this->get(route('narraciones.serie.epub', $uno->slug))->assertRedirect(route('suscripcion.form', ['slug' => $uno->slug]));
+        $this->get(route('narraciones.serie.epub', $uno->slug))->assertRedirect(route('suscripcion.form', ['slug' => $uno->slug, 'libro' => 1]));
 
         $sub = Subscriber::create(['email' => 'lector@example.com', 'token' => 'tok123', 'verified_at' => now()]);
         $respuesta = $this->withCookie('subscriber_token', $sub->token)->get(route('narraciones.serie.epub', $uno->slug))->assertOk();
@@ -438,6 +440,49 @@ class SeriePertenenciaTest extends TestCase
 
         $this->assertSame(['lecturas' => 7, 'likes' => 2, 'dislikes' => 1, 'comentarios' => 0], $respuesta->viewData('contadores')[$uno->id]);
         $respuesta->assertSee('7 lecturas en total');
+    }
+
+    public function test_quien_pide_el_libro_sin_ser_suscriptor_recibe_un_enlace_que_lleva_a_la_descarga(): void
+    {
+        Mail::fake();
+        $uno = $this->serieParaLibro();
+
+        $this->get(route('narraciones.serie.epub', [$uno->slug, 'qr' => 1]))
+            ->assertRedirect(route('suscripcion.form', ['slug' => $uno->slug, 'libro' => 1, 'qr' => 1]));
+
+        $this->get(route('suscripcion.form', ['slug' => $uno->slug, 'libro' => 1, 'qr' => 1]))->assertOk()
+            ->assertSee('name="libro"', false)->assertSee('name="qr"', false);
+
+        $this->post(route('suscripcion.store'), ['email' => 'nuevo@example.com', 'slug' => $uno->slug, 'libro' => 1, 'qr' => 1])->assertOk();
+
+        $token = Subscriber::where('email', 'nuevo@example.com')->value('token');
+        Mail::assertSent(SubscriberMagicLink::class, function ($mail) use ($token, $uno) {
+            return $mail->libro && $mail->accessUrl === route('suscripcion.acceder', ['token' => $token, 'redirect' => $uno->slug, 'libro' => 1, 'qr' => 1]);
+        });
+
+        $this->get(route('suscripcion.acceder', ['token' => $token, 'redirect' => $uno->slug, 'libro' => 1, 'qr' => 1]))
+            ->assertRedirect(route('narraciones.serie.epub', [$uno->slug, 'qr' => 1]))
+            ->assertCookie('subscriber_token');
+    }
+
+    public function test_el_enlace_normal_de_suscripcion_sigue_llevando_al_capitulo(): void
+    {
+        Mail::fake();
+        $uno = $this->serieParaLibro();
+
+        $this->post(route('suscripcion.store'), ['email' => 'otro@example.com', 'slug' => $uno->slug])->assertOk();
+        $token = Subscriber::where('email', 'otro@example.com')->value('token');
+        Mail::assertSent(SubscriberMagicLink::class, fn ($mail) => ! $mail->libro && ! str_contains($mail->accessUrl, 'libro='));
+
+        $this->get(route('suscripcion.acceder', ['token' => $token, 'redirect' => $uno->slug]))->assertRedirect(route('narraciones.show', $uno->slug));
+    }
+
+    public function test_en_el_movil_el_qr_se_oculta_y_hay_un_boton_de_descarga(): void
+    {
+        $uno = $this->serieParaLibro();
+
+        $this->get('/series')->assertOk()->assertSee('libro-solo-movil', false)->assertSee('qr-solo-pc', false)->assertSee('max-width: 768px', false);
+        $this->get(route('narraciones.serie', $uno->slug))->assertOk()->assertSee('qr-solo-pc', false);
     }
 
     public function test_las_imagenes_subidas_desde_el_editor_van_dentro_del_libro(): void
