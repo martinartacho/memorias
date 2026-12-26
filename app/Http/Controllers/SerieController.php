@@ -26,8 +26,13 @@ class SerieController extends Controller
         $cadenas = SerieOrden::cadenas();
         $usuario = auth()->user();
 
+        $descargas = DB::table('serie_descargas')
+            ->selectRaw("serie_id, count(*) as total, count(distinct subscriber_id) as personas, sum(origen = 'qr') as qr")
+            ->groupBy('serie_id')->get()->keyBy('serie_id');
+
         $series = Serie::orderBy('titulo')->get()
-            ->map(function (Serie $serie) use ($cadenas) {
+            ->map(function (Serie $serie) use ($cadenas, $descargas) {
+                $serie->descargas = $descargas->get($serie->id);
                 $capitulos = $cadenas->get($serie->id)['capitulos'] ?? collect();
                 $serie->capitulos_total = $capitulos->count();
                 $serie->por_estado = $capitulos->countBy('estado');
@@ -68,7 +73,21 @@ class SerieController extends Controller
 
         $notas = NotaBeta::whereIn('narracion_id', $capitulos->pluck('id'))->with('subscriber')->oldest()->get()->groupBy('narracion_id');
 
-        return view('admin.series.show', compact('serie', 'capitulos', 'puedeGestionar', 'esAdmin', 'lectoresBeta', 'candidatos', 'enlaces', 'porCapitulo', 'enlacesCapitulo', 'notas'));
+        $ids = $capitulos->pluck('id');
+        $lecturas = Narracion::whereIn('id', $ids)->pluck('count_read', 'id');
+        $reacciones = DB::table('narracion_reactions')->whereIn('narracion_id', $ids)
+            ->selectRaw('narracion_id, tipo, count(*) as n')->groupBy('narracion_id', 'tipo')->get()
+            ->groupBy('narracion_id')->map(fn ($filas) => $filas->pluck('n', 'tipo'));
+        $comentarios = DB::table('narracion_comments')->whereIn('narracion_id', $ids)
+            ->selectRaw('narracion_id, count(*) as n')->groupBy('narracion_id')->pluck('n', 'narracion_id');
+        $contadores = $capitulos->mapWithKeys(fn ($c) => [$c->id => [
+            'lecturas' => (int) ($lecturas[$c->id] ?? 0),
+            'likes' => (int) ($reacciones[$c->id]['like'] ?? 0),
+            'dislikes' => (int) ($reacciones[$c->id]['dislike'] ?? 0),
+            'comentarios' => (int) ($comentarios[$c->id] ?? 0),
+        ]]);
+
+        return view('admin.series.show', compact('serie', 'capitulos', 'puedeGestionar', 'esAdmin', 'lectoresBeta', 'candidatos', 'enlaces', 'porCapitulo', 'enlacesCapitulo', 'notas', 'contadores'));
     }
 
     public function update(Request $request, Serie $serie): RedirectResponse

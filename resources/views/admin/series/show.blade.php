@@ -41,7 +41,7 @@
   {{-- Capítulos --}}
   @php $hayMoviles = $puedeGestionar && $serie->ordenada && $capitulos->where('estado', '!=', 'publicado')->count() > 1; @endphp
   <div style="font-family:var(--sans); font-size:0.7rem; letter-spacing:0.15em; text-transform:uppercase; color:var(--ink-muted); margin-bottom:0.6rem; display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
-    <span><i class="bi bi-list-ol"></i> Capítulos ({{ $capitulos->count() }}){{ $hayMoviles ? ' · arrastra los que no están publicados' : '' }}</span>
+    <span><i class="bi bi-list-ol"></i> Capítulos ({{ $capitulos->count() }}){{ $hayMoviles ? ' · arrastra los que no están publicados' : '' }} · {{ $contadores->sum('lecturas') }} lecturas en total</span>
     <button type="button" id="save-order-btn" class="read-more" style="display:none; background:none; border:none; cursor:pointer;"><i class="bi bi-floppy"></i> Guardar orden</button>
   </div>
 
@@ -54,6 +54,10 @@
         <span style="flex:1; font-family:var(--serif); font-size:1rem; line-height:1.4;">{{ $cap->titulo }}</span>
         @php $pend = ($notas[$cap->id] ?? collect())->where('resuelta', false)->count(); @endphp
         @if($pend)<a href="#notas-{{ $cap->id }}" title="Notas pendientes" style="font-family:var(--sans); font-size:0.65rem; color:var(--accent); white-space:nowrap;"><i class="bi bi-chat-square-text"></i> {{ $pend }}</a>@endif
+        @php $k = $contadores[$cap->id]; @endphp
+        <span title="Lecturas · me gusta · no me gusta · comentarios" style="font-family:var(--sans); font-size:0.65rem; color:var(--ink-muted); white-space:nowrap;">
+          <i class="bi bi-eye"></i> {{ $k['lecturas'] }} · 👍 {{ $k['likes'] }} · 👎 {{ $k['dislikes'] }} · <i class="bi bi-chat"></i> {{ $k['comentarios'] }}
+        </span>
         <span class="cap-badge b-{{ $cap->estado }}">{{ $cap->estado === 'promocion' ? 'Promoción' : ucfirst($cap->estado) }}</span>
         <span class="cap-fecha" style="font-family:var(--sans); font-size:0.7rem; color:var(--ink-muted); white-space:nowrap;">{{ $cap->fecha_publicacion->translatedFormat('j M Y') }}</span>
         <a href="{{ route('admin.narraciones.edit', $cap->slug) }}" title="Editar" style="color:var(--accent);"><i class="bi bi-pencil"></i></a>

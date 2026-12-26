@@ -41,6 +41,16 @@
           · {{ $serie->por_estado->get('borrador', 0) }} borradores
           · {{ $serie->ordenada ? 'con orden' : 'sin orden' }}
         </span>
+        <span style="display:block; font-family:var(--sans); font-size:0.65rem; letter-spacing:0.12em; text-transform:uppercase; color:var(--ink-muted); margin-top:0.2rem;">
+          <i class="bi bi-book"></i> Libro (EPUB):
+          @if($serie->descargas)
+            {{ $serie->descargas->total }} {{ $serie->descargas->total == 1 ? 'descarga' : 'descargas' }}
+            · {{ $serie->descargas->personas }} {{ $serie->descargas->personas == 1 ? 'persona distinta' : 'personas distintas' }}
+            · {{ (int) $serie->descargas->qr }} desde el QR
+          @else
+            sin descargas
+          @endif
+        </span>
       </span>
       <span class="read-more" style="font-size:0.6rem;">Abrir →</span>
     </a>
