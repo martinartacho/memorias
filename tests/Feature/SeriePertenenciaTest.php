@@ -7,6 +7,7 @@ use App\Models\Narracion;
 use App\Models\Serie;
 use App\Models\Subscriber;
 use App\Models\User;
+use App\Support\SerieOrden;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -325,6 +326,69 @@ class SeriePertenenciaTest extends TestCase
         $this->assertFalse($zip->getFromName('OEBPS/text/cap3.xhtml'));
     }
 
+    public function test_serie_completa_lleva_los_de_promocion_con_texto_entero_y_sin_proximo(): void
+    {
+        $uno = $this->serieParaLibro();
+        $this->narracion('Retrato tres', [
+            'serie_id' => $uno->serie_id,
+            'estado' => 'promocion',
+            'fecha_publicacion' => now()->addDays(10),
+            'contenido' => '<p>Texto entero del tres</p>',
+        ]);
+
+        $zip = $this->abrirEpub($this->actingAs($this->admin)->get(route('narraciones.serie.epub', $uno->slug))->assertOk());
+
+        $this->assertStringContainsString('Texto entero del tres', $zip->getFromName('OEBPS/text/cap3.xhtml'));
+        $this->assertStringNotContainsString('Próximo capítulo', (string) $zip->getFromName('OEBPS/text/fin.xhtml'));
+    }
+
+    public function test_serie_con_borrador_no_es_completa_y_el_libro_sigue_sin_promocion(): void
+    {
+        $uno = $this->serieParaLibro();
+        $this->narracion('Retrato tres', ['serie_id' => $uno->serie_id, 'estado' => 'promocion', 'fecha_publicacion' => now()->addDays(10)]);
+        $this->narracion('Retrato cuatro', ['serie_id' => $uno->serie_id, 'estado' => 'borrador']);
+
+        $this->assertNull(SerieOrden::capitulosSiCompleta($uno->serie_id));
+        $zip = $this->abrirEpub($this->actingAs($this->admin)->get(route('narraciones.serie.epub', $uno->slug))->assertOk());
+        $this->assertFalse($zip->getFromName('OEBPS/text/cap3.xhtml'));
+
+        $this->get(route('narraciones.serie.qr', $uno->slug))->assertNotFound();
+        $this->get(route('narraciones.serie', $uno->slug))->assertOk()->assertDontSee('La serie completa, en un libro');
+    }
+
+    public function test_una_serie_completa_muestra_el_qr_y_su_pagina_grande(): void
+    {
+        $uno = $this->serieParaLibro();
+        $this->narracion('Retrato tres', ['serie_id' => $uno->serie_id, 'estado' => 'promocion', 'fecha_publicacion' => now()->addDays(10)]);
+        $this->narracion('Retrato privado', ['serie_id' => $uno->serie_id, 'estado' => 'borrador', 'permiso_lectura' => 'privado']);
+
+        $this->assertCount(3, SerieOrden::capitulosSiCompleta($uno->serie_id));
+
+        $serie = $this->get(route('narraciones.serie', $uno->slug))->assertOk()->assertSee('La serie completa, en un libro')->assertSee('<svg', false);
+        $serie->assertSee(route('narraciones.serie.qr', $uno->slug), false);
+
+        $qr = $this->get(route('narraciones.serie.qr', $uno->slug))->assertOk()->assertSee('<svg', false)->assertSee('Los 3 capítulos');
+        $qr->assertSee(route('narraciones.serie.epub', $uno->slug), false);
+    }
+
+    public function test_la_tarjeta_de_la_serie_completa_enseña_el_qr_a_un_visitante_y_la_incompleta_no(): void
+    {
+        $uno = $this->serieParaLibro();
+        $this->get('/series')->assertOk()->assertSee('solo para suscriptores');
+
+        $this->narracion('Retrato borrador', ['serie_id' => $uno->serie_id, 'estado' => 'borrador']);
+        $this->get('/series')->assertOk()->assertDontSee('solo para suscriptores');
+    }
+
+    public function test_la_ayuda_del_libro_se_ve_y_se_enlaza_desde_la_serie_completa(): void
+    {
+        $this->get(route('ayuda.libro'))->assertOk()->assertSee('Kindle')->assertSee('iPhone')->assertSee('Android');
+
+        $uno = $this->serieParaLibro();
+        $this->get(route('narraciones.serie', $uno->slug))->assertOk()->assertSee(route('ayuda.libro'), false);
+        $this->get('/series')->assertOk()->assertSee(route('ayuda.libro'), false);
+    }
+
     public function test_las_imagenes_subidas_desde_el_editor_van_dentro_del_libro(): void
     {
         $dir = storage_path('app/public/narraciones/images');
@@ -368,13 +432,14 @@ class SeriePertenenciaTest extends TestCase
         $this->assertStringNotContainsString('EPUB', (new NarracionPublicada($suelta))->render());
     }
 
-    public function test_la_ultima_pagina_anuncia_el_siguiente_capitulo_pendiente(): void
+    public function test_la_ultima_pagina_de_una_serie_incompleta_anuncia_el_siguiente_capitulo_pendiente(): void
     {
         $serie = Serie::create(['titulo' => 'Linaje', 'ordenada' => false]);
         $uno = $this->narracion('Linaje. Capítulo 1 — El origen', ['serie_id' => $serie->id, 'fecha_publicacion' => now()->subDays(9)]);
         $this->narracion('Linaje. Capítulo 2 — El viaje', ['serie_id' => $serie->id, 'fecha_publicacion' => now()->subDays(2)]);
         $this->narracion('Linaje. Capítulo 3 — La partida', ['serie_id' => $serie->id, 'estado' => 'promocion', 'fecha_publicacion' => now()->addDays(3)]);
         $this->narracion('Linaje. Capítulo 4 — El regreso', ['serie_id' => $serie->id, 'estado' => 'promocion', 'fecha_publicacion' => now()->addDays(10)]);
+        $this->narracion('Linaje. Capítulo 5 — El final', ['serie_id' => $serie->id, 'estado' => 'borrador', 'fecha_publicacion' => now()->addDays(17)]);
 
         $zip = $this->abrirEpub($this->actingAs($this->admin)->get(route('narraciones.serie.epub', $uno->slug))->assertOk());
         $fin = $zip->getFromName('OEBPS/text/fin.xhtml');

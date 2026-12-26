@@ -81,12 +81,30 @@
     @endif
   </div>
 
-  <p style="margin-top:1.5rem;">
-    <a href="{{ route('narraciones.serie.epub', $primero->slug) }}"
-       style="font-family:var(--sans); font-size:0.65rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--ink-muted); text-decoration:none; border-bottom:1px solid var(--parchment-dark);">
-      <i class="bi bi-book"></i> Descargar la serie como libro (EPUB)
-    </a>
-  </p>
+  @if($libroCompleto)
+    <section style="margin-top:2rem; padding:1.5rem; border:1px solid var(--gold); display:flex; flex-wrap:wrap; gap:1.5rem; align-items:center;">
+      <a href="{{ route('narraciones.serie.qr', $primero->slug) }}" title="Ver el código QR más grande" style="flex:0 0 auto; line-height:0; background:#fff; padding:0.4rem;">{!! $qrSvg !!}</a>
+      <div style="flex:1 1 220px;">
+        <h2 style="font-family:var(--serif); font-weight:400; font-style:italic; font-size:1.4rem; margin:0 0 0.5rem; color:var(--ink);">La serie completa, en un libro</h2>
+        <p style="font-family:var(--sans); font-size:0.85rem; line-height:1.6; color:var(--ink-muted); margin:0 0 1rem;">
+          Los {{ $total }} capítulos juntos, para leer cuando quieras en el móvil o en un lector de libros. Escanea el código o pulsa el botón. Es solo para suscriptores: si aún no lo eres, te pedirá el correo.
+        </p>
+        <a href="{{ route('narraciones.serie.epub', $primero->slug) }}"
+           style="display:inline-block; background:var(--ink); color:var(--parchment); font-family:var(--sans); font-size:0.65rem; letter-spacing:0.2em; text-transform:uppercase; padding:0.8rem 1.6rem; text-decoration:none;">
+          <i class="bi bi-book"></i> Descargar el libro (EPUB)
+        </a>
+        <p style="margin:0.9rem 0 0; font-family:var(--sans); font-size:0.75rem;"><a href="{{ route('ayuda.libro') }}" style="color:var(--accent);"><i class="bi bi-question-circle"></i> ¿Cómo lo abro en el móvil, Kindle u ordenador?</a></p>
+      </div>
+    </section>
+  @else
+    <p style="margin-top:1.5rem;">
+      <a href="{{ route('narraciones.serie.epub', $primero->slug) }}"
+         style="font-family:var(--sans); font-size:0.65rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--ink-muted); text-decoration:none; border-bottom:1px solid var(--parchment-dark);">
+        <i class="bi bi-book"></i> Descargar la serie como libro (EPUB)
+      </a>
+      <a href="{{ route('ayuda.libro') }}" style="margin-left:1rem; font-family:var(--sans); font-size:0.7rem; color:var(--accent); text-decoration:none;"><i class="bi bi-question-circle"></i> ¿Cómo lo abro?</a>
+    </p>
+  @endif
 
   @if(! $esSubscriptor && ! $esAdmin)
     <p style="margin-top:0.75rem; font-family:var(--sans); font-size:0.8rem; color:var(--ink-muted); line-height:1.6;">

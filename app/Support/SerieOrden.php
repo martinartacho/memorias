@@ -154,6 +154,29 @@ class SerieOrden
         return $ocultas;
     }
 
+    /**
+     * Capítulos del libro de una serie completa: todos los que no son privados, publicados o en promoción.
+     * Devuelve null si la serie no está completa (hay algún borrador o beta) o tiene menos de 2 capítulos.
+     *
+     * @return Collection<int, Narracion>|null
+     */
+    public static function capitulosSiCompleta(?int $serieId): ?Collection
+    {
+        return $serieId ? self::completa(self::cadenas()->get($serieId)['capitulos'] ?? null) : null;
+    }
+
+    /** Lo mismo, a partir de los capítulos ya cargados de una serie. */
+    public static function completa(?Collection $capitulos): ?Collection
+    {
+        $capitulos = $capitulos?->filter(fn ($c) => $c->permiso_lectura !== 'privado')->values();
+
+        if (! $capitulos || $capitulos->count() < 2) {
+            return null;
+        }
+
+        return $capitulos->every(fn ($c) => in_array($c->estado, ['publicado', 'promocion'], true)) ? $capitulos : null;
+    }
+
     /** Capítulo número N de la serie (1 si es el primero o va suelto). */
     public static function numeroDeCapitulo(Narracion $narracion): int
     {

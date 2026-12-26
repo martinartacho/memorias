@@ -65,6 +65,15 @@
 
         <div style="margin-bottom:1.25rem;">
           <div style="font-family:var(--sans); font-size:0.62rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--accent); margin-bottom:0.5rem;">
+            <i class="bi bi-qr-code"></i> &nbsp;La serie completa, con código QR
+          </div>
+          <p style="font-family:var(--body); color:var(--ink-soft); font-size:0.9rem; line-height:1.75;">
+            Cuando todos los capítulos de una serie están ya escritos y anunciados, la página de la serie enseña un código QR y un botón para descargar el libro entero. El libro lleva todos los capítulos juntos, también los que aún no han salido en la web. Escanea el código con el móvil: si todavía no estás suscrito, te pedirá el correo y después podrás descargarlo. El código se puede ver más grande en una página propia, para enseñarlo o imprimirlo. Junto al código hay un enlace de ayuda que explica, paso a paso, cómo abrir el libro en Android, iPhone, Kindle, Kobo y ordenador.
+          </p>
+        </div>
+
+        <div style="margin-bottom:1.25rem;">
+          <div style="font-family:var(--sans); font-size:0.62rem; letter-spacing:0.25em; text-transform:uppercase; color:var(--accent); margin-bottom:0.5rem;">
             <i class="bi bi-envelope"></i> &nbsp;Aviso de capítulo nuevo con enlace al libro
           </div>
           <p style="font-family:var(--body); color:var(--ink-soft); font-size:0.9rem; line-height:1.75;">
