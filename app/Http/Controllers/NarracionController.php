@@ -10,6 +10,7 @@ use App\Models\Serie;
 use App\Models\Subscriber;
 use App\Models\User;
 use App\Support\EpubSerie;
+use App\Support\QrSvg;
 use App\Support\SerieOrden;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -255,8 +256,11 @@ class NarracionController extends Controller
                 return null;
             }
 
+            $libroCompleto = SerieOrden::completa($cadena['capitulos']) !== null;
+
             return $this->presentacionDeSerie($capitulos->first()) + [
                 'serie_id' => $serieId,
+                'qrSvg' => $libroCompleto ? QrSvg::svg(route('narraciones.serie.epub', $capitulos->first()->slug), 120) : null,
                 'primero' => $capitulos->first(),
                 'ids' => $cadena['capitulos']->pluck('id')->all(),
                 'capitulos' => $capitulos,
@@ -289,6 +293,14 @@ class NarracionController extends Controller
             ->get()->keyBy('id');
 
         return $orden->map(fn ($c) => $visibles->get($c->id))->filter()->values();
+    }
+
+    /** Los capítulos de la lista, con su texto, en el mismo orden. */
+    private function capitulosConTexto(Collection $capitulos): Collection
+    {
+        $porId = Narracion::whereIn('id', $capitulos->pluck('id'))->get()->keyBy('id');
+
+        return $capitulos->map(fn ($c) => $porId->get($c->id))->filter()->values();
     }
 
     /** Capítulos ya leídos por esta persona (cookie del navegador + registro de lecturas). */
@@ -355,6 +367,31 @@ class NarracionController extends Controller
             'lecturas' => $capitulos->sum('count_read'),
             'esSubscriptor' => $esSubscriptor,
             'esAdmin' => $esAdmin,
+            'libroCompleto' => $libroCompleto = SerieOrden::capitulosSiCompleta($narracion->serie_id) !== null,
+            'qrSvg' => $libroCompleto ? QrSvg::svg(route('narraciones.serie.epub', $primero->slug), 180) : null,
+        ]);
+    }
+
+    /** Página con el código QR grande para descargar la serie completa (para enseñarlo o imprimirlo). */
+    public function serieQr(string $slug)
+    {
+        $narracion = Narracion::publicado()
+            ->where('fecha_publicacion', '<=', now()->toDateString())
+            ->where('permiso_lectura', '!=', 'privado')
+            ->where('slug', $slug)
+            ->firstOrFail();
+
+        $completa = SerieOrden::capitulosSiCompleta($narracion->serie_id);
+        abort_unless($completa, 404);
+
+        $primero = $this->capitulosDeSerie($narracion, false)->first() ?? $narracion;
+        $enlace = route('narraciones.serie.epub', $primero->slug);
+
+        return view('narraciones.serie-qr', $this->presentacionDeSerie($primero) + [
+            'capitulosN' => $completa->count(),
+            'enlace' => $enlace,
+            'qrSvg' => QrSvg::svg($enlace, 360),
+            'urlSerie' => route('narraciones.serie', $primero->slug),
         ]);
     }
 
@@ -522,7 +559,10 @@ class NarracionController extends Controller
             return redirect()->route('suscripcion.form', ['slug' => $slug]);
         }
 
-        $capitulos = $this->capitulosDeSerie($narracion, $esAdmin);
+        $completa = SerieOrden::capitulosSiCompleta($narracion->serie_id);
+        $capitulos = $completa
+            ? $this->capitulosConTexto($completa)
+            : $this->capitulosDeSerie($narracion, $esAdmin);
         if ($capitulos->count() < 2) {
             abort(404);
         }
@@ -533,7 +573,7 @@ class NarracionController extends Controller
         $presentacion = $this->presentacionDeSerie($capitulos->first());
         $autor = $capitulos->first()->user?->name ?: __('site.name');
 
-        $siguiente = SerieOrden::cadenas()->get($narracion->serie_id)['capitulos']
+        $siguiente = $completa ? null : SerieOrden::cadenas()->get($narracion->serie_id)['capitulos']
             ->first(fn ($c) => $c->estado === 'promocion' && $c->permiso_lectura !== 'privado' && ! in_array($c->id, SerieOrden::ocultasPorAvance(), true));
         $proximo = $siguiente ? [
             'titulo' => trim((string) preg_replace('/^.*?Cap[ií]tulo\s*\d+\s*[—–-]\s*/iu', '', $siguiente->titulo)) ?: $siguiente->titulo,

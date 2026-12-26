@@ -15,6 +15,7 @@ Route::get('/narraciones', [NarracionController::class, 'index'])->name('narraci
 Route::get('/narracion/{slug}', [NarracionController::class, 'show'])->name('narraciones.show');
 Route::get('/series', [NarracionController::class, 'series'])->name('series.index');
 Route::get('/serie/{slug}', [NarracionController::class, 'serie'])->name('narraciones.serie');
+Route::get('/serie/{slug}/qr', [NarracionController::class, 'serieQr'])->name('narraciones.serie.qr');
 Route::get('/serie/{slug}/epub', [NarracionController::class, 'downloadSerieEpub'])->name('narraciones.serie.epub');
 Route::get('/narracion/{slug}/descargar', [NarracionController::class, 'downloadPdf'])->name('narraciones.pdf');
 Route::post('/narracion/{slug}/reaccion', [NarracionController::class, 'react'])->name('narraciones.react');
@@ -24,6 +25,7 @@ Route::put('/nota-beta/{nota}', [App\Http\Controllers\NotaBetaController::class,
 Route::delete('/nota-beta/{nota}', [App\Http\Controllers\NotaBetaController::class, 'destroy'])->whereNumber('nota')->name('nota-beta.destroy');
 Route::put('/narracion/{slug}/comentario/{comment}', [NarracionController::class, 'updateComment'])->name('narraciones.comment.update');
 Route::delete('/narracion/{slug}/comentario/{comment}', [NarracionController::class, 'deleteComment'])->name('narraciones.comment.delete');
+Route::get('/ayuda/libro-electronico', fn () => view('ayuda-libro'))->name('ayuda.libro');
 Route::get('/releases', fn() => view('releases'))->name('releases');
 
 // ─── Suscripción por email (reemplaza el sistema de follow) ─────────────────
