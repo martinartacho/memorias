@@ -83,11 +83,12 @@
 
   @if($libroCompleto)
     <section style="margin-top:2rem; padding:1.5rem; border:1px solid var(--gold); display:flex; flex-wrap:wrap; gap:1.5rem; align-items:center;">
-      <a href="{{ route('narraciones.serie.qr', $primero->slug) }}" title="Ver el código QR más grande" style="flex:0 0 auto; line-height:0; background:#fff; padding:0.4rem;">{!! $qrSvg !!}</a>
+      <style>@media (max-width: 768px) { .qr-solo-pc { display:none !important; } }</style>
+      <a href="{{ route('narraciones.serie.qr', $primero->slug) }}" class="qr-solo-pc" title="Ver el código QR más grande" style="flex:0 0 auto; line-height:0; background:#fff; padding:0.4rem;">{!! $qrSvg !!}</a>
       <div style="flex:1 1 220px;">
         <h2 style="font-family:var(--serif); font-weight:400; font-style:italic; font-size:1.4rem; margin:0 0 0.5rem; color:var(--ink);">La serie completa, en un libro</h2>
         <p style="font-family:var(--sans); font-size:0.85rem; line-height:1.6; color:var(--ink-muted); margin:0 0 1rem;">
-          Los {{ $total }} capítulos juntos, para leer cuando quieras en el móvil o en un lector de libros. Escanea el código o pulsa el botón. Es solo para suscriptores: si aún no lo eres, te pedirá el correo.
+          Los {{ $total }} capítulos juntos, para leer cuando quieras en el móvil o en un lector de libros. Descárgalo con el botón<span class="qr-solo-pc"> o escanea el código con el móvil</span>. Es solo para suscriptores: si aún no lo eres, te pedirá el correo.
         </p>
         <a href="{{ route('narraciones.serie.epub', $primero->slug) }}"
            style="display:inline-block; background:var(--ink); color:var(--parchment); font-family:var(--sans); font-size:0.65rem; letter-spacing:0.2em; text-transform:uppercase; padding:0.8rem 1.6rem; text-decoration:none;">

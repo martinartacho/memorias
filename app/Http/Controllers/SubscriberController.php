@@ -21,7 +21,10 @@ class SubscriberController extends Controller
             $narracion = Narracion::where('slug', $request->slug)->publicado()->first();
         }
 
-        return view('suscripcion.form', compact('narracion'));
+        $libro = $request->boolean('libro');
+        $qr = $request->boolean('qr');
+
+        return view('suscripcion.form', compact('narracion', 'libro', 'qr'));
     }
 
     /**
@@ -57,6 +60,8 @@ class SubscriberController extends Controller
                 subscriber: $subscriber,
                 redirectSlug: $slug,
                 narracionTitulo: $narracion?->titulo,
+                libro: $request->boolean('libro') && $narracion !== null,
+                qr: $request->boolean('qr'),
             )
         );
 
@@ -91,6 +96,12 @@ class SubscriberController extends Controller
             httpOnly: true,
             sameSite: 'Lax',
         );
+
+        if ($request->boolean('libro') && ($libroSlug = $request->input('redirect'))) {
+            return redirect()
+                ->route('narraciones.serie.epub', array_filter([$libroSlug, 'qr' => $request->boolean('qr') ? 1 : null]))
+                ->withCookie($cookie);
+        }
 
         if ($serieSlug = $request->input('serie')) {
             return redirect()
